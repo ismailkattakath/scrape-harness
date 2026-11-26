@@ -338,7 +338,7 @@
           };
           # nixfmt + ruff format; `nix fmt` and checks.treefmt read the same file.
           treefmt = import ./treefmt.nix;
-          # the name CONTRIBUTING.md and the README use for the formatting gate
+          # the name CONTRIBUTING.md and docs/reference/flake-outputs.md use for the formatting gate
           checks.formatting = config.checks.treefmt;
         };
 
