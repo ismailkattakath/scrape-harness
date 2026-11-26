@@ -216,7 +216,7 @@ second line.
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Please read the
-[Code of Conduct](CODE_OF_CONDUCT.md). Report security issues privately, as
+[Code of Conduct](https://github.com/ismailkattakath/.github/blob/main/.github/CODE_OF_CONDUCT.md). Report security issues privately, as
 [SECURITY.md](SECURITY.md) describes.
 
 ## Licence

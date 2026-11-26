@@ -34,7 +34,7 @@ nix fmt              # format before you commit
 - **Formatting:** `nix fmt` (nixfmt + ruff format). The `formatting` check
   fails on any diff.
 
-CI runs the same `nix flake check` on a GitHub-hosted Linux runner, plus
+CI runs the same `nix flake check` on GitHub-hosted Linux runners (arm64 and x86-64), plus
 gitleaks over the whole history. The one required check is `gate`.
 
 ## No data in this repository
@@ -97,7 +97,7 @@ contributor tool. A merged pull request goes through the same CI.
 
 - **Bugs and features:** use the issue forms.
 - **Security problems:** report privately, as [SECURITY.md](SECURITY.md) says.
-- **Conduct:** this project follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+- **Conduct:** this project follows the [Code of Conduct](https://github.com/ismailkattakath/.github/blob/main/.github/CODE_OF_CONDUCT.md).
 
 By contributing you agree that your contribution is licensed under the
 [MIT License](LICENSE).
