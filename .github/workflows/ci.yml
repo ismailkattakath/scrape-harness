@@ -61,24 +61,12 @@ jobs:
 
   flake-check:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true'
-    # Both Linux arches the flake declares (repo-kit's flake-check matrix): ubuntu-24.04-arm is
-    # aarch64-linux, the system `nix run .#ship` builds and tests; ubuntu-24.04 is x86_64-linux.
-    # Each runs every check, the repo-kit drift checks (files:<path>) included.
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-24.04-arm, ubuntu-24.04]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Determinate Nix, as the fleet's own CI uses (kattakath/nix-config nix-ci-impl.yml).
-      # Free and needs no login; no binary-cache push, so no token.
-      - uses: DeterminateSystems/determinate-nix-action@16f94ba7aae399b9f9077c254b6719ec6de7e3e3 # v3.24.2
-      # Every output on every declared system, built nowhere: the darwin target included.
-      - name: nix flake check --all-systems --no-build
-        run: nix flake check --all-systems --no-build
-      # This runner's system, built: the package (pytest), lint, schema and template gates,
-      # formatting, the generated-file drift checks.
-      - name: nix flake check
-        run: nix flake check --print-build-logs
+    # The fleet's ONE flake-check (kattakath/.github nix-flake-check.yml, nix-config ADR-016),
+    # on both Linux arches: ubuntu-24.04-arm is aarch64-linux, the system `nix run .#ship`
+    # builds and tests. all-systems-eval first evaluates every output on every declared
+    # system, built nowhere (the darwin target included); then each leg builds its own
+    # system's checks, the repo-kit drift checks (files:<path>) included.
+    uses: kattakath/.github/.github/workflows/nix-flake-check.yml@b62733e73be3432a47a4450250b013b2c2bb10ab # main
+    with:
+      all-systems-eval: true
+      timeout-minutes: 60
