@@ -61,7 +61,14 @@ jobs:
 
   flake-check:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true'
-    runs-on: ubuntu-24.04-arm # aarch64-linux: the system `nix run .#ship` builds and tests
+    # Both Linux arches the flake declares (repo-kit's flake-check matrix): ubuntu-24.04-arm is
+    # aarch64-linux, the system `nix run .#ship` builds and tests; ubuntu-24.04 is x86_64-linux.
+    # Each runs every check, the repo-kit drift checks (files:<path>) included.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04-arm, ubuntu-24.04]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,7 +78,7 @@ jobs:
       # Every output on every declared system, built nowhere: the darwin target included.
       - name: nix flake check --all-systems --no-build
         run: nix flake check --all-systems --no-build
-      # This runner's system (aarch64-linux), built: the package (pytest), lint, schema and
-      # template gates, formatting.
+      # This runner's system, built: the package (pytest), lint, schema and template gates,
+      # formatting, the generated-file drift checks.
       - name: nix flake check
         run: nix flake check --print-build-logs

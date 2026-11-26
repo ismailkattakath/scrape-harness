@@ -12,6 +12,19 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Changed
 
+- The flake is on the fleet's shared repo shape, `github:ismailkattakath/repo-kit` (flake-parts).
+  flake-parts and treefmt-nix come from the kit. `treefmt-nix` stays an input that follows the
+  kit's, so a consumer's `inputs.treefmt-nix.follows` still resolves. nixpkgs stays at this
+  repo's pin (d176bec) and the kit follows it, because the kit's pin moves python3 to 3.14, where
+  `impit` fails to build. The kit owns the dev shell (one package list, also read by
+  `toolchain-complete`), treefmt (`checks.formatting` is an alias of `checks.treefmt`), and the
+  generated `LICENSE` (the same text, re-wrapped), `.editorconfig` and
+  `.devcontainer/devcontainer.json`. Each generated file has a `files:<path>` drift check, and
+  `nix run .#write-files` rewrites them. The hand-written `.envrc` stays, because the consumer
+  apps mirror its `.env`, `.env.local`, `.envrc.local`-last chain. `lib`, `templates` and every
+  other output are unchanged. CI runs `flake-check` on both `ubuntu-24.04-arm` and
+  `ubuntu-24.04`. `CODE_OF_CONDUCT.md` is removed in favour of the owner default
+  (`ismailkattakath/.github`).
 - The plugin pin moves to kattakath/skills caff9ac (plugin 1.3.0). The run-steward and
   pipeline-engineer answers are now checked as run_report.v1 and diagnosis.v1, SessionStart adds a
   short status line, and the runbook triggers use the operator's words. The example's CLAUDE.md
