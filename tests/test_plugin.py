@@ -119,7 +119,8 @@ def test_the_render_follows_the_consumer(tmp_path):
     deny = claude_settings.render(pipeline.load(p))["permissions"]["deny"]
     assert "Bash(curl *other.invalid*)" in deny and "Bash(printenv ZZ_TOKEN)" in deny
     assert not any("example.invalid" in r or "EX_API_KEY" in r for r in deny)
-    assert claude_settings.render(pipeline.load(p))["env"]["CLAUDE_CODE_ENABLE_TODO_TOOLS"] == "1"
+    # The global Claude Code config owns CLAUDE_CODE_ENABLE_TODO_TOOLS; never a second, per-repo copy.
+    assert "env" not in claude_settings.render(pipeline.load(p))
 
 
 # ── task seeding (SessionStart) ──────────────────────────────────────────────────────────────
