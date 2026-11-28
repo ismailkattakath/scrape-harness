@@ -54,7 +54,6 @@ def render(pl: pipeline.Pipeline | None = None) -> dict:
     return {
         "$schema": "https://json.schemastore.org/claude-code-settings.json",
         "permissions": {**({"allow": list(pl.claude_allow)} if pl.claude_allow else {}), "deny": deny},
-        "env": {"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"},
         # The live status of the latest run (STATE/status.json); a plugin cannot ship a statusLine.
         # A project-relative launcher, never the CLI by name: in a session without the dev shell, PATH
         # does not find the consumer's CLI (and a short name can collide: `ex` is POSIX vi's editor).

@@ -12,6 +12,10 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Changed
 
+- `claude-settings` no longer writes `"env": {"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"}` into a
+  consumer's `.claude/settings.json`. The operator's global Claude Code settings now set it for
+  every session, so the per-repo key was a second copy of the same fact. A test asserts the `env`
+  key stays absent. Consumers drop the key on their next `claude-settings --write`.
 - The flake is on the fleet's shared repo shape, `github:ismailkattakath/repo-kit` (flake-parts).
   flake-parts and treefmt-nix come from the kit. `treefmt-nix` stays an input that follows the
   kit's, so a consumer's `inputs.treefmt-nix.follows` still resolves. nixpkgs stays at this
