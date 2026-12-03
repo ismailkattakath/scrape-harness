@@ -10,6 +10,24 @@ The version is the one in `pyproject.toml`.
 
 Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
+### Added
+
+- `apps.refresh` from `lib.consumerTools`: `nix run .#refresh [-- <refresh options>]` is the one
+  update of the data. It reads the needed secret env names from `<cli> preflight refresh --json`,
+  reads each unset one by `secret exec NAME=<item>`, runs `preflight refresh` and then
+  `refresh --approve-network`, and exits with the CLI's code. On 10 the operator signs the plan with
+  `<cli> approve`. On 3 the operator confirms a paid count with `--<step>-count N`. The Keychain item
+  names come from the new `secretItems` argument, or `$<NAME>_ITEM`. `checks.consumer-refresh-app`
+  drives it against a stub CLI and a stub `secret`.
+- The pinned plugin is scrape-harness 1.4.1 (`kattakath-skills` 34c2341):
+  - the guard asks before the refresh app runs, judging each call on its own segment;
+  - with `[crawl.refresh]` declared, a standalone `crawl-lists` / `fetch-ads` run is steered to
+    `<cli> refresh`;
+  - the `runbook-refresh` skill routes "sync" and "update the data";
+  - routing evals.
+
+  The example's `CLAUDE.md` route block gains the `runbook-refresh` row.
+
 ### Changed
 
 - `claude-settings` no longer writes `"env": {"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"}` into a
