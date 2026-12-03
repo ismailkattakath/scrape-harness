@@ -23,6 +23,11 @@
   # cliPackage: `checks.claude-md-drift` fails when the block differs from the render against `plugin`
   # (pass the harness's packages.plugin store path). null: no check.
   claudeMd ? null,
+  # The Keychain item NAME (never a value) each secret env var is read from by `apps.refresh`, e.g.
+  # { GEOCODE_KEY = "consumer-cli:geocode:apikey"; }. A Nix argument like extraCatalogue, not a pipeline.toml key, so
+  # neither pipeline.v1 nor the auto-updating plugin's guard changes. `<NAME>_ITEM` in the environment
+  # overrides one (the grafana-admin precedent in private-consumer).
+  secretItems ? { },
 }:
 let
   knob = n: "${consumer.env_prefix}_${n}";
@@ -203,7 +208,65 @@ let
         exec ${lib.getExe' cliPackage consumer.cli} ${lib.escapeShellArgs argv} "$@"
       '';
     };
+  # `nix run .#refresh [-- <refresh options>]`: the ONE path to an update of the data, so an agent never
+  # assembles the sequence by hand. Running the app IS the request to the operator: the plugin's guard asks
+  # before it starts (the app passes --approve-network itself, so no flag is visible to the guard).
+  #   1. which secret env vars the refresh needs: `preflight refresh --json` (names only, from pipeline.toml and
+  #      the site file; a resume needs only its unfinished steps'); each one not already set is read from its
+  #      Keychain item by `secret exec NAME=<item>` (secretItems, or $<NAME>_ITEM);
+  #   2. `preflight refresh` under the same `secret exec`: any MISSING stops it here (exit 2), before a plan;
+  #   3. `refresh --approve-network "$@"`: with no live approval it saves the plan, prints the plan_hash and
+  #      exits 10 (the operator signs it: `<cli> approve <plan_hash>`, Touch ID; `approve` stays theirs); with
+  #      one it runs the chain. A paid step stops it (exit 3) with its count; the operator confirms by passing
+  #      that `--<step>-count N` on the next run. The app never supplies a count itself.
+  # Every exit code is the CLI's own; the app only adds one line naming the next step.
+  refreshApp = pkgs.writeShellApplication {
+    name = "${consumer.cli}-refresh";
+    runtimeInputs = [
+      pkgs.git
+      pkgs.python3
+      pkgs.coreutils
+      pkgs.direnv
+    ];
+    text = envLoader + ''
+      cli=${lib.getExe' cliPackage consumer.cli}
+      say() { echo "${consumer.cli} refresh (nix run .#refresh): $*" >&2; }
+      # (1) the names; preflight exits 2 when one is unset, which is expected here (secret exec sets it)
+      pf="$("$cli" preflight refresh --json)" || [ "$?" = 2 ] || { say "preflight refresh --json failed; nothing was planned"; exit 4; }
+      mapfile -t names < <(printf '%s' "$pf" | python3 -I -c '
+      import json, sys
+      for r in json.load(sys.stdin)["checks"]:
+          if r.get("kind") == "secret_env":
+              print(r["name"])')
+      declare -A items=(${
+        lib.concatStrings (lib.mapAttrsToList (n: v: "[${n}]=${lib.escapeShellArg v} ") secretItems)
+      })
+      pairs=()
+      for name in "''${names[@]}"; do
+        [ -n "''${!name:-}" ] && continue # already set (e.g. a CI or a parent `secret exec`)
+        over="''${name}_ITEM"
+        item="''${!over:-''${items[$name]:-}}"
+        [ -n "$item" ] || { say "$name is needed and has no Keychain item: set $over, or pass secretItems.$name to lib.consumerTools"; exit 2; }
+        pairs+=("$name=$item")
+      done
+      run=("$cli")
+      if [ "''${#pairs[@]}" -gt 0 ]; then
+        command -v secret >/dev/null || { say "\`secret\` is not on PATH, so ''${pairs[*]%%=*} cannot be read"; exit 2; }
+        run=(secret exec "''${pairs[@]}" -- "$cli")
+      fi
+      # (2) presence, by name only; (3) the chain
+      "''${run[@]}" preflight refresh || { rc=$?; say "preflight refused (exit $rc); nothing was planned"; exit "$rc"; }
+      rc=0
+      "''${run[@]}" refresh --approve-network "$@" || rc=$?
+      case "$rc" in
+        10) say "not approved: the OPERATOR signs the plan_hash above with \`${consumer.cli} approve <plan_hash>\` (Touch ID), then runs \`nix run .#refresh\` again" ;;
+        3) say "stopped (exit 3). At a paid step: the operator confirms its printed count with \`nix run .#refresh -- --<step>-count N\`; otherwise see the summary above" ;;
+      esac
+      exit "$rc"
+    '';
+  };
   appPackages = lib.optionalAttrs (cliPackage != null) {
+    refresh = refreshApp;
     ${consumer.cli} = cliApp consumer.cli [ ];
     preflight = cliApp "${consumer.cli}-preflight" [ "preflight" ];
     cli-spec = cliApp "${consumer.cli}-cli-spec" [
@@ -220,9 +283,13 @@ rec {
   apps = lib.mapAttrs (n: p: {
     type = "app";
     program = lib.getExe p;
-    meta.description = "the ${consumer.cli} CLI${
-      lib.optionalString (n != consumer.cli) " (${n})"
-    }, with the checkout's .env* and .envrc.local loaded";
+    meta.description =
+      if n == "refresh" then
+        "`${consumer.cli} refresh`, the one update of the data: preflight, plan (exit 10 until the operator approves), run; secrets by Keychain item name"
+      else
+        "the ${consumer.cli} CLI${
+          lib.optionalString (n != consumer.cli) " (${n})"
+        }, with the checkout's .env* and .envrc.local loaded";
   }) appPackages;
 
   # Flake checks for the consumer to merge into its `checks` (empty unless opted in).
