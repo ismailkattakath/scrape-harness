@@ -49,6 +49,7 @@ nix flake init -t github:ismailkattakath/scrape-harness  # start your own consum
 | [Flake outputs](docs/reference/flake-outputs.md) | packages, apps, `lib`, `consumerTools` and the env-loading apps |
 | [Command reference](docs/cli.md) | every command and flag (generated) |
 | [Preflight](docs/preflight.md) · [Incremental sync](docs/sync.md) | the preflight checks; which ad pages get a GET, and why |
+| [SH-0001: dual-use posture](docs/decisions/SH-0001-dual-use-posture.md) | what could be misused, the safeguards that ship on by default, and why the code stays public |
 
 [`examples/example_site`](examples/example_site) with the root [`pipeline.toml`](pipeline.toml) is a
 complete consumer (`examplesite`) on a synthetic site (`example.invalid`): the harness's own tests,
