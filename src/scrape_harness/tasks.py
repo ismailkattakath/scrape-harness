@@ -18,10 +18,26 @@ run already completed is up to date (uptodate=[True]), so a rerun resumes at the
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
 from . import pipeline, store
+
+
+def cli_argv() -> list[str]:
+    """`python -m scrape_harness.cli`, runnable by a CHILD process wherever this process runs.
+
+    A Nix-built CLI (buildPythonApplication) is a wrapped console script: its site paths are added to
+    sys.path INSIDE the script (wrapPythonPrograms), and its wrapper unsets PYTHONPATH so an ambient one
+    cannot shadow the pinned harness. sys.executable is the BARE interpreter, so `sys.executable -m ...`
+    alone cannot import scrape_harness (2026-12-03: every refresh step died at import, 0 requests sent).
+    The child gets this process's own sys.path as PYTHONPATH: exactly the pinned paths in the packaged
+    CLI, and the dev shell's in a dev shell. Exported into os.environ (once, idempotent) so every child
+    inherits it, including doit's CmdAction, which takes no env of its own. A child started with -I
+    ignores it; none of those import the harness (proxy.credentials' child is stdlib only)."""
+    os.environ["PYTHONPATH"] = os.pathsep.join(p for p in sys.path if p)
+    return [sys.executable, "-m", "scrape_harness.cli"]
 
 
 def _concrete(entries, data: Path) -> list[str] | None:
@@ -40,7 +56,7 @@ def tasks(pl: pipeline.Pipeline | None = None, extra: list[str] | None = None) -
     data = store.data_dir()
     out, prev = [], None
     for c in pl.stages:
-        argv = [sys.executable, "-m", "scrape_harness.cli", c.name, *c.args]
+        argv = [*cli_argv(), c.name, *c.args]
         if c.network != "none":
             argv += list(extra or [])
         t = {

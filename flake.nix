@@ -426,6 +426,29 @@
               pipeline = "${self}/pipeline.toml";
             };
 
+            # GOES RED WHEN: a stage the PACKAGED CLI starts as a child process cannot import the harness.
+            # `<cli> run` and `<cli> refresh` run each stage as `<python> -m scrape_harness.cli <stage>`; the
+            # Nix wrapper adds its site paths inside the console script only, so a child of the bare
+            # interpreter did not have them (2026-12-03: a refresh's every step died at import; a --dry-run
+            # never starts a step, so nothing caught it). One REAL offline stage (reparse) through the built
+            # CLI, with the cli-smoke's hostile PYTHONPATH, so the child must get the PINNED paths.
+            child-step =
+              let
+                cli = "${self.packages.${system}.default}/bin/${consumer.cli}";
+              in
+              pkgs.runCommandLocal "child-step" { } ''
+                export SCRAPE_HARNESS_PIPELINE=${self}/pipeline.toml
+                mkdir -p hostile/scrape_harness data state
+                echo 'raise ImportError("an ambient PYTHONPATH shadowed the pinned scrape_harness")' > hostile/scrape_harness/__init__.py
+                export HOME="$PWD" PYTHONPATH="$PWD/hostile" ${consumer.data_env}="$PWD/data" ${consumer.state_env}="$PWD/state"
+                rc=0; ${cli} run -s reparse > out 2>&1 || rc=$?
+                cat out
+                [ "$rc" = 0 ] || { echo "child-step: \`${consumer.cli} run -s reparse\` exited $rc" >&2; exit 1; }
+                grep -q '"reparsed"' out || { echo "child-step: the reparse child printed no result" >&2; exit 1; }
+                if grep -q 'No module named\|shadowed the pinned' out; then echo "child-step: the child imported the wrong harness" >&2; exit 1; fi
+                touch "$out"
+              '';
+
             # GOES RED WHEN: the template's record schemas drift from the example consumer's (one source).
             template-schemas = pkgs.runCommandLocal "template-schemas" { } ''
               for s in observation listing; do
