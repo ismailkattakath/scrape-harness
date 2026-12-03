@@ -1,0 +1,79 @@
+# SH-0001: scrape-harness is dual-use; it stays public, with its safeguards on by default
+
+- **Status:** accepted
+- **Date:** 2026-12-03
+- **Deciders:** the operator (decision D5)
+- **Format:** [MADR](https://adr.github.io/madr/). This repository's own series is `SH-NNNN`. The
+  `ADR-00NN` numbers in code comments refer to the first consumer's records, not to this series.
+
+## Context and problem
+
+scrape-harness is a general crawling engine. Some of what makes it careful also makes it useful for
+watching people's listings over time. A reader of this public repository can reuse any part of it.
+
+**What can be misused:**
+
+| Part | What it does | How it could be misused |
+|---|---|---|
+| Census and frontier walks (`crawl-lists --mode walk / frontier`) | Read a whole list to its positive END, or up to an anchor. | Enumerate every listing a site shows, repeatedly. |
+| Gone detection (`challenge.gone_reason`, a source's `gone_selectors`) | Tells an expired listing from a broken read. | Learn when a person's listing disappears. |
+| The liveness ledger (`liveness.py`) | Folds sightings, fetches and gone events into each item's state. | A history per listing: when it appeared, changed and went. |
+
+## Decision
+
+**Keep the code public, as it is.** Ship the safeguards ON by default, so a naive reuse inherits them.
+Document the posture here.
+
+### Safeguards that ship by default
+
+| Safeguard | Where | What it does |
+|---|---|---|
+| Fail-closed challenge stop | `crawl.py`, `challenge.py` (`retry_on_blocked=False`) | Any challenge or block page STOPS the run. Nothing tries to get past it, and the page is handed back for a resume. |
+| robots.txt | `crawl.py` (`respect_robots_txt_file=True`) | A disallowed page is never fetched. `Crawl-delay` can only lower the rate. |
+| Politeness ceiling | `crawl.py` (`MAX_RATE = 60`/min, `CONCURRENCY = 1`) | Faster or wider only with an explicit, per-run operator override that the plugin's guard asks about. |
+| Signed, bounded approvals | `approvals.py` | Every networked run needs a plan signed by the operator's hardware-held key (Touch ID). A refresh is capped at a signed number of list and ad pages. |
+| No ad retries | `crawl.py` (`count_page`) | An ad GET is never retried, so a run's ad GETs never exceed the signed planned count. |
+| GC-rooted runs | `refresh.py` (`gc_roots`) | A refresh's own code cannot be deleted under it mid-run, so it cannot die half-way and leave work to repeat. |
+| Also on | egress preflight, circuit breaker, cooldown, the plugin's guard (no direct HTTP to a site, no secret on a command line, no data in the repo) | — |
+
+### No adult-domain examples
+
+- Examples, fixtures, templates and docs use only the synthetic `example.invalid` site and neutral
+  vocabulary (widgets).
+- `checks.no-consumer-names` also fails on a small denylist of adult-domain vocabulary, anywhere in the
+  tracked tree.
+- That check also keeps out the names of private consumers. Its patterns are assembled from pieces, so
+  the check does not match itself.
+
+### A commercial Store Actor: assessed and killed
+
+On 2026-12-03 the operator had three products assessed on Apify. All three were killed:
+
+- **The engine as a Store Actor or template.** Templates have no documented revenue mechanism. The
+  engine's distinctive half (operator-signed approvals) cannot run unattended in the cloud. A merely
+  "polite crawler" Actor competes with Crawlee, which is free.
+- **A generic change-monitor Actor.** Store buyers pay for data from a named site, not for crawl
+  governance.
+- **A per-site data product built on this engine.** Its misuse risks are not acceptable for the operator.
+
+### History is not rewritten
+
+- Earlier commits name the first consumer, a private repository since 2026-12-03.
+- The operator chose not to scrub history (D5).
+- The current tree carries no such name, and `checks.no-consumer-names` keeps it that way.
+
+## Consequences
+
+- **Good:** the safeguards travel with the code. Removing them is a visible, deliberate change, not a
+  default. The posture is written down where reusers look.
+- **Bad:** a determined reuser can still fork the code and remove any safeguard. This ADR documents the
+  posture; it does not enforce it outside this repository.
+- **Old commits:** they remain readable by anyone with the history.
+
+## Alternatives considered
+
+| Option | Why it lost |
+|---|---|
+| Make scrape-harness private too | It is a generic engine with no site specifics. Its safeguards are better as public prior art than hidden. |
+| Strip the misusable parts (walks, gone detection, ledger) | They are the engine's purpose: they keep revisits few and avoid re-fetching dead pages. That serves politeness. |
+| Rewrite history to remove the consumer's name | The operator's choice was not to (D5). |
