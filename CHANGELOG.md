@@ -27,6 +27,10 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
   - routing evals.
 
   The example's `CLAUDE.md` route block gains the `runbook-refresh` row.
+- The pinned plugin is scrape-harness 1.4.2 (`kattakath-skills` 004367c). `runbook-refresh` starts by
+  running the offline `<cli> refresh --dry-run`, and routes "update, refresh or sync the data or the
+  listings". Its row in the example's route block is re-rendered. The plugin-eval run measured 3/3 with
+  the plugin against 0/3 without, for each routing case.
 
 ### Changed
 
