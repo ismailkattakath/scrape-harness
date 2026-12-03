@@ -385,7 +385,9 @@ def pick_proxy(bounds: dict, proxies: tuple[str, ...], allowed: tuple[str, ...] 
 
 def _exec(argv: list[str]) -> tuple[int, list[dict]]:
     """Run one `<cli> ...` process; stream its stdout through, keep the JSON objects it printed."""
-    cmd = [sys.executable, "-m", "scrape_harness.cli", *argv]
+    from . import tasks
+
+    cmd = [*tasks.cli_argv(), *argv]  # importable in the child, packaged or not (tasks.cli_argv)
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True)
     objs: list[dict] = []
     assert proc.stdout is not None
