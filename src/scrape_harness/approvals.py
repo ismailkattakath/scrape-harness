@@ -1031,6 +1031,13 @@ def consume_bounded(
             f"concurrency {step_doc.get('concurrency')} > {b['concurrency']}",
         ),
         (
+            # a fetch-ads step selects in exactly the signed region (bounds signed before regions: unchecked)
+            "region" not in b
+            or step_doc.get("command") != "fetch-ads"
+            or step_doc.get("region") == b["region"],
+            f"region {step_doc.get('region')} is not the signed {b.get('region')}",
+        ),
+        (
             "pacing" not in b
             or step_doc.get("pacing") == b["pacing"],  # bounds signed before pacing: unchecked
             f"pacing {step_doc.get('pacing')} is not the signed {b.get('pacing')}",

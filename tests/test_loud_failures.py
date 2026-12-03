@@ -16,6 +16,10 @@ from scrape_harness.cli import main
 from scrape_harness.drivers.fixture import FixtureHttpClient
 
 FAST = crawl.Politeness(per_minute=6000, override=True)
+WHAT = {
+    "subcategory": "widgets",
+    "region": "sample-region",
+}  # every crawl records what it read (fetch-ads --region)
 P1, P3 = f"{LIST}?page=1", f"{LIST}?page=3"
 AD1 = f"{LIST}/blue-widget-1000001"
 AD2 = f"{LIST}/red-widget-1000002"
@@ -137,7 +141,7 @@ def test_page_one_rows_are_written_before_its_page_count_stop(data_dir, tmp_path
     (doc,) = run_docs(data_dir)
     rows = [o for o in store.read("observations") if o["crawl_id"] == doc["run_id"]]
     assert len(rows) == 3  # page 1's cards are kept: they were read, and a view is never wasted
-    assert doc["list"] == {"status": "parse_drift", "observations_written": 3}
+    assert doc["list"] == {"status": "parse_drift", "observations_written": 3, **WHAT}
     assert doc["status"] == "stopped" and served(LIST) == [P1]
     # the run cannot be resumed into a reference crawl: refused before the gate, nothing sent
     assert main(["crawl", "resume", "--run-id", doc["run_id"], *fix(d)]) == crawl.EXIT_PARSE
@@ -149,7 +153,7 @@ def test_list_pages_with_no_observations_are_zero_yield_exit_14(data_dir, tmp_pa
     code = main(["crawl-lists", "--subcategory", "widgets", "--page-count", "1", *fix(d)])
     assert code == crawl.EXIT_PARSE
     (doc,) = run_docs(data_dir)
-    assert doc["list"] == {"status": "zero_yield", "observations_written": 0}
+    assert doc["list"] == {"status": "zero_yield", "observations_written": 0, **WHAT}
     assert doc["status"] == "stopped" and doc["stop"]["code"] == crawl.EXIT_PARSE
     assert doc["requests"]["list_pages"] == 1
     assert [i["kind"] for i in incidents.open_ones()] == ["parse"]  # loud: it rings
@@ -165,7 +169,7 @@ def test_a_good_crawl_records_the_observations_it_wrote(data_dir):
     )
     (doc,) = run_docs(data_dir)
     n = sum(1 for o in store.read("observations") if o["crawl_id"] == doc["run_id"])
-    assert n > 0 and doc["list"] == {"status": "ok", "observations_written": n}
+    assert n > 0 and doc["list"] == {"status": "ok", "observations_written": n, **WHAT}
     assert doc["status"] == "completed" and "stop" not in doc
 
 

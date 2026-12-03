@@ -91,7 +91,7 @@ def test_a_fresh_crawl_is_fetched_and_the_backlog_stays_dormant(data_dir, capsys
     assert len(ad_gets()) == 3 and all("widget-100000" in u for u in ad_gets())
     ads = fetch_run(data_dir)["ads"]
     assert ads["lanes"] == {"new": 3, "revisit": 0} and ads["eligible"] == 3
-    assert ads["excluded"] == {"tombstoned": 0, "dormant": 50, "quarantined": 0, "held": 0}
+    assert ads["excluded"] == {"tombstoned": 0, "dormant": 50, "quarantined": 0, "held": 0, "other_region": 0}
     assert ads["ad_gets"] == 3 and ads["ok"] == 3 and ads["gone"] == 0
     assert ads["policy_digest"] == policy.DEFAULT.digest() and ads["as_of"]
 

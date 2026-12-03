@@ -252,7 +252,7 @@ def build_bounds(ttl: str = DEFAULT_TTL, max_ad_requests: int | None = None) -> 
     site = pipeline.consumer().default_site
     variants, backends, rates, concs, pacings = [], [], [], [], []
     override = networked = False
-    lists, max_lists, max_ads, reasons, ad_policy = [], 0, 0, [], None
+    lists, max_lists, max_ads, reasons, ad_policy, ad_region = [], 0, 0, [], None, None
     for st in pl.refresh:
         if st.name not in pipeline.REFRESH_SITE_STEPS:
             continue
@@ -289,6 +289,7 @@ def build_bounds(ttl: str = DEFAULT_TTL, max_ad_requests: int | None = None) -> 
             max_ads = ns.sample if ns.sample else ns.max_fetches
             reasons = ["recruit"] if ns.select == "recruit" else list(REFETCH_REASONS)
             ad_policy = policy.from_args(ns).digest()  # the step's SyncPolicy: consume_bounded compares it
+            ad_region = cli.fetch_region(ns)  # the step's region (signed; consume_bounded compares it)
         if v not in variants:
             variants.append(v)
         b = cli._backend_name(ns, v)  # noqa: SLF001
@@ -323,6 +324,7 @@ def build_bounds(ttl: str = DEFAULT_TTL, max_ad_requests: int | None = None) -> 
         "max_ad_requests": max_ads,
         "fetch_reasons": reasons,
         **({"policy_digest": ad_policy} if ad_policy else {}),  # bounds with no fetch-ads hash as before
+        **({"region": ad_region} if ad_region else {}),  # the fetch-ads step's region (signed)
         "steps": [s.name for s in pl.refresh],
         "not_before": now.strftime(approvals.FMT),
         "expires_at": (now + approvals.parse_ttl(ttl)).strftime(approvals.FMT),

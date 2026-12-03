@@ -58,6 +58,14 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Added
 
+- `fetch-ads --region R` (default: the consumer's `default_region`): every selection lane (new, revisit,
+  `--select recruit`, `--sample`, a refresh's fetch-ads step) takes only ads whose candidate sighting came
+  from a crawl whose run doc records `list.region == R`. A sighting whose crawl has no run doc or no
+  `list.region` (older crawls) counts as the default region. Every crawl-lists run now records
+  `list.subcategory` and `list.region`. The region is signed into the plan (and a refresh's bounds, checked per
+  step), shown on the card, and recorded as `ads.region` with `ads.excluded.other_region`. `--ads-file` refuses
+  an id only ever sighted in another region. `SyncPolicy.lanes` is `select_ads.v6`: approvals signed before
+  refuse (exit 10); plan again.
 - `fetch-ads --ads-file PATH`: a targeted fetch of exactly the listed ads.
   - **Input:** one ad id per line, with `#` comments, in a file under DATA or STATE. Ids are deduped.
   - **Resolved:** each id goes to its latest sighting in observations. Any id that is not there refuses

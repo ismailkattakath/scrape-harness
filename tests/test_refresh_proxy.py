@@ -64,10 +64,12 @@ def planned(capsys, *opts):
 # At v4 they were 8a9e8d9c..., ad51becf..., 345693ab...
 # Re-recorded again 2026-12-03 for pacing: the bounds sign `pacing: {jitter, adaptive}` (before: d5475fb9...,
 # efd8d604..., 802cffb4...), deliberately: bounds signed without it must not authorize jittered runs.
+# Re-recorded again 2026-12-03 for fetch-ads --region (lanes select_ads.v6; the bounds sign the step's `region`;
+# before: b740d13a..., fbe74ba5..., 33d6908b...): no old signature covers a region filter.
 OLD_REFRESH_HASHES = {
-    "no proxy": ((), "b740d13a176b3ab0893aaa2fff27d7a457138937f80cf06308ac87f2e42d8cf9"),
-    "one proxy": ((P1,), "fbe74ba585660e9281517a80c726afd090fa60b4b202d90f87ef5740d84c21f8"),
-    "two proxies": ((P2, P1), "33d6908bfe65d4a4ef43f496a30b1fc9312a09bc3a6be14e5c336045dcde0d51"),
+    "no proxy": ((), "378bf69b0101e3cca450f97e614ae016e2e55ee94a8b1752a6d2d776104b2a83"),
+    "one proxy": ((P1,), "96116180b4ec5b913658879b0ad1f2e3a656fa3a5e77045529b962ec24e739c8"),
+    "two proxies": ((P2, P1), "6c6a4d3ee6af2528bbcb38dc13d9d2b465e5109796371551275fc4f90245f99f"),
 }  # fmt: skip
 
 
