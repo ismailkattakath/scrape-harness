@@ -46,7 +46,7 @@ Handled before parsing, so not in the tables: `examplesite plan <command> ...` (
 | `--concurrency` | value | `1` | parallel requests (default and ceiling 1) |
 | `--driver` | value |  | force a backend (fixture = offline); default: the variant's backend |
 | `--fixtures` | value |  | fixture backend: directory with urls.json |
-| `--max-tasks-per-minute` | value | `7` | rate limit (default 7; ceiling 60) |
+| `--max-tasks-per-minute` | value | `7` | rate limit (default 7: pipeline.toml [crawl] max_tasks_per_minute, else 7; ceiling 60) |
 | `--no-adaptive-delay` | flag |  | no extra delay when the site is slow (default: a gap is at least 5x the last fetch, <= 30 s); signed |
 | `--no-jitter` | flag |  | space requests exactly 60/rate apart (default: each gap 0.5-1.5x that, mean 60/rate); signed |
 | `--pages` | value | `2` |  |
@@ -142,7 +142,7 @@ Handled before parsing, so not in the tables: `examplesite plan <command> ...` (
 | `--driver` | value |  | force a backend (fixture = offline); default: the variant's backend |
 | `--fixtures` | value |  | fixture backend: directory with urls.json |
 | `--max-pages` | value | `60` |  |
-| `--max-tasks-per-minute` | value | `7` | rate limit (default 7; ceiling 60) |
+| `--max-tasks-per-minute` | value | `7` | rate limit (default 7: pipeline.toml [crawl] max_tasks_per_minute, else 7; ceiling 60) |
 | `--no-adaptive-delay` | flag |  | no extra delay when the site is slow (default: a gap is at least 5x the last fetch, <= 30 s); signed |
 | `--no-jitter` | flag |  | space requests exactly 60/rate apart (default: each gap 0.5-1.5x that, mean 60/rate); signed |
 | `--plan` | flag |  | print this run's canonical plan and plan_hash for `examplesite approve`; no network |
@@ -160,7 +160,7 @@ Handled before parsing, so not in the tables: `examplesite plan <command> ...` (
 | `--driver` | value |  | force a backend (fixture = offline); default: the variant's backend |
 | `--fixtures` | value |  | fixture backend: directory with urls.json |
 | `--max-pages` | value | `60` | the most list pages to read; with --mode walk, every list GET the walk may send (the END page included) |
-| `--max-tasks-per-minute` | value | `7` | rate limit (default 7; ceiling 60) |
+| `--max-tasks-per-minute` | value | `7` | rate limit (default 7: pipeline.toml [crawl] max_tasks_per_minute, else 7; ceiling 60) |
 | `--min-pages` | value |  | with --mode walk: an END before this many pages is short_census (exit 14) |
 | `--mode` | `walk\|frontier` |  | walk: read pages 1, 2, 3, ..., the next only after the current one is handled, to a positive END or --max-pages (no page-count discovery); stride 1 only (a census). frontier: the same, and it may stop early at an anchor against the latest reference crawl, confirmed by one more page (only for a source whose order is bump_desc) |
 | `--no-adaptive-delay` | flag |  | no extra delay when the site is slow (default: a gap is at least 5x the last fetch, <= 30 s); signed |
@@ -183,6 +183,7 @@ Handled before parsing, so not in the tables: `examplesite plan <command> ...` (
 
 | Argument | Value | Default | Help |
 |---|---|---|---|
+| `--ads-file` | value |  | fetch exactly these ads: one ad id per line (# comments), a file under DATA or STATE; every id must be known from observations (else refused, with the count); capped by --max-fetches; the plan signs the count and the digest of the sorted ids; fetch_reason manual. Never with --sample |
 | `--allocation` | `equal\|proportional` | `equal` | across subcategories (default equal: the comparison design); within one: proportional |
 | `--approve-network` | flag |  | the operator approved THIS networked run |
 | `--approve-politeness-override` | flag |  | the OPERATOR approved exceeding the concurrency/rate ceiling for this run |
@@ -192,7 +193,7 @@ Handled before parsing, so not in the tables: `examplesite plan <command> ...` (
 | `--failed` | flag |  | with --supersede: take its FAILED ads (retries exhausted) instead of its pending ones |
 | `--fixtures` | value |  | fixture backend: directory with urls.json |
 | `--max-fetches` | value | `40` | without --sample: the budget B, a ceiling (select_ads; an empty pool sends nothing) |
-| `--max-tasks-per-minute` | value | `7` | rate limit (default 7; ceiling 60) |
+| `--max-tasks-per-minute` | value | `7` | rate limit (default 7: pipeline.toml [crawl] max_tasks_per_minute, else 7; ceiling 60) |
 | `--no-adaptive-delay` | flag |  | no extra delay when the site is slow (default: a gap is at least 5x the last fetch, <= 30 s); signed |
 | `--no-jitter` | flag |  | space requests exactly 60/rate apart (default: each gap 0.5-1.5x that, mean 60/rate); signed |
 | `--pages` | value |  | with --sample: draw only ads whose sighting's list page is in LO..HI (inclusive; repeatable, the bands are a union); signed into the plan |
@@ -256,7 +257,7 @@ Handled before parsing, so not in the tables: `examplesite plan <command> ...` (
 | `--concurrency` | value | `1` | parallel requests (default and ceiling 1) |
 | `--driver` | value |  | force a backend (fixture = offline); default: the variant's backend |
 | `--fixtures` | value |  | fixture backend: directory with urls.json |
-| `--max-tasks-per-minute` | value | `7` | rate limit (default 7; ceiling 60) |
+| `--max-tasks-per-minute` | value | `7` | rate limit (default 7: pipeline.toml [crawl] max_tasks_per_minute, else 7; ceiling 60) |
 | `--no-adaptive-delay` | flag |  | no extra delay when the site is slow (default: a gap is at least 5x the last fetch, <= 30 s); signed |
 | `--no-jitter` | flag |  | space requests exactly 60/rate apart (default: each gap 0.5-1.5x that, mean 60/rate); signed |
 | `--plan` | flag |  | print this run's canonical plan and plan_hash for `examplesite approve`; no network |

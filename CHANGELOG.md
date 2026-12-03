@@ -58,6 +58,28 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Added
 
+- `fetch-ads --ads-file PATH`: a targeted fetch of exactly the listed ads.
+  - **Input:** one ad id per line, with `#` comments, in a file under DATA or STATE. Ids are deduped.
+  - **Resolved:** each id goes to its latest sighting in observations. Any id that is not there refuses
+    the run with the count, so an arbitrary URL can never be named.
+  - **Cap:** `--max-fetches`. Never combined with `--sample`, `--select recruit` or `--refresh-run`.
+  - **Signed:** the plan signs `named: {count, digest}`, where the digest is the sha256 of the sorted
+    `site<TAB>ad_id` keys. The run doc carries the same values, and the plan and run cards show the count
+    and the digest prefix. `as_of` is the latest sighting among the named ads, so a re-plan reproduces the
+    signed plan.
+  - **Fetched like any run:** robots, pacing, the breaker, the challenge stop and no ad retries all apply.
+    The refetch rule's gate, lanes and admissibility postcondition do not: a targeted revisit is the point.
+  - **Listings:** each carries `fetch_reason: "manual"`, already in the consumers' `listing.v1` enum.
+- `[crawl] max_tasks_per_minute = N` in a consumer's `pipeline.toml`, or its site overlay's
+  `[pipeline.crawl]`, sets the consumer's DEFAULT rate.
+  - **Scope:** it is the default of `--max-tasks-per-minute` for every networked command (crawl-lists,
+    fetch-ads, ab, crawl resume, probe, each refresh step, and so the run-card ETA) and the refresh bounds'
+    fallback. An explicit flag still wins.
+  - **Signed:** plans sign the rate it resolves to, so an approval made at 7 never covers 12.
+  - **Limits:** absent, the default stays 7. The schema refuses N <= 0 or N > 60 (`MAX_RATE`, asserted
+    equal), and faster still needs the per-run politeness override.
+  - **Plugin:** the plugin's guard allows the key in a site overlay from scrape-harness plugin 1.4.3
+    (`kattakath-skills` 8328e97, pinned here).
 - Pacing by convention, on by default and signed: `crawl.Pacer` spaces page GETs start to start, for every
   networked command.
   - **Jitter:** each gap is 0.5-1.5x the signed base gap 60/rate, uniform with mean 1, so the long-run rate

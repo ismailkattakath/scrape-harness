@@ -31,7 +31,7 @@ ENV = "SCRAPE_HARNESS_PIPELINE"
 OVERLAY_ALLOWED = {
     "consumer": ("default_site", "default_region", "site_hosts"),
     "plugins": ("sources", "python_path", "schema_dirs"),
-    "crawl": ("proxy", "refresh"),
+    "crawl": ("proxy", "refresh", "max_tasks_per_minute"),
 }
 SITE_CONFIG_DEFAULT = ("config", "site.toml")  # under the data root
 # Overlay list keys that ADD to the repo's list (a site's own code and schemas beside the consumer's), each
@@ -115,6 +115,7 @@ class Pipeline:
     image_mode: str | None = None  # [crawl] image_mode: answer (default) | block
     image_placeholder: tuple[int, int] | None = None  # [crawl] image_placeholder = [w, h]
     refresh: tuple[RefreshStep, ...] = ()  # [crawl.refresh].steps; () = no `<cli> refresh` chain
+    default_rate: float | None = None  # [crawl] max_tasks_per_minute: the --max-tasks-per-minute default
     overlay: Path | None = None  # the site file merged in (site_overlay), else None
 
     @property
@@ -217,6 +218,7 @@ def parse(doc: dict, path: Path) -> Pipeline:
             tuple(doc["crawl"]["image_placeholder"]) if "image_placeholder" in doc.get("crawl", {}) else None
         ),
         refresh=refresh,
+        default_rate=doc.get("crawl", {}).get("max_tasks_per_minute"),  # the schema bounds it to (0, 60]
     )
 
 
