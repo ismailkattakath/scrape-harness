@@ -81,6 +81,12 @@
             "not": { "enum": ["css", "js", "mjs", "cjs", "html", "htm", "xhtml", "php", "asp", "aspx", "jsp", "json", "xml", "txt"] }
           }
         },
+        "max_tasks_per_minute": {
+          "description": "The consumer's DEFAULT rate: the default of --max-tasks-per-minute for every networked command and a refresh's bounds (an explicit flag wins; signed into plans like any rate). Absent: 7. At most the politeness ceiling (60/min); faster still needs the operator's per-run override. A site overlay may set it.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 60
+        },
         "image_mode": {
           "description": "How the browser keeps the image extensions of block_extensions off the network: answer (default) serves a local placeholder SVG, so a page sees a loaded image (no onerror retries, no collapsed layout); block refuses them (onerror fires). Fonts and media are blocked either way.",
           "enum": ["answer", "block"]

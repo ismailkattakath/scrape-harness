@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import hashlib
 import json
 import os
 import re
@@ -74,6 +75,13 @@ def _polite(args: argparse.Namespace) -> crawl.Politeness:
     return crawl.Politeness(
         args.concurrency, args.max_tasks_per_minute, args.approve_politeness_override, **pacing(args)
     ).checked()
+
+
+def default_rate() -> float:
+    """The --max-tasks-per-minute default: the consumer's [crawl] max_tasks_per_minute (repo or site overlay),
+    else crawl.DEFAULT_RATE. A plan signs the rate it resolves to, so an approval at one rate never covers
+    another."""
+    return pipeline.current().default_rate or crawl.DEFAULT_RATE
 
 
 def pacing(args: argparse.Namespace) -> dict:
@@ -564,7 +572,8 @@ def gate(args: argparse.Namespace, plan_doc: dict, variant_names: list[str]) -> 
         _card(
             plan_doc["command"],
             f"PLAN only: nothing is sent (plan_hash {h[:12]}...)"
-            + (f"; {sample_words(plan_doc['sample'])}" if plan_doc.get("sample") else ""),
+            + (f"; {sample_words(plan_doc['sample'])}" if plan_doc.get("sample") else "")
+            + (f"; {named_words(plan_doc['named'])}" if plan_doc.get("named") else ""),
             state=True,
             mode="plan",
             plan_hash=h,
@@ -975,6 +984,54 @@ def _select(args: argparse.Namespace, pol: policy.SyncPolicy, recs: tuple, as_of
     return Selection([(p["reason"], p["obs"]) for p in picks], design, picks, ads | {"lanes": lanes})
 
 
+def named_ids(path_text: str) -> list[str]:
+    """--ads-file: the file's ad ids (one per line; '#' starts a comment), deduped in first-seen order. The file
+    must live under DATA or STATE, the roots the operator controls."""
+    path = Path(path_text).expanduser().resolve()
+    roots = [store.data_dir().resolve(), store.state_dir().resolve()]
+    if not any(path.is_relative_to(r) for r in roots):
+        raise SystemExit(f"--ads-file must be a file under DATA or STATE, not {path}")
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError as e:
+        raise SystemExit(f"--ads-file: cannot read {path} ({type(e).__name__})") from None
+    return list(dict.fromkeys(s for line in lines if (s := line.split("#", 1)[0].strip())))
+
+
+def _named_selection(args: argparse.Namespace, pol: policy.SyncPolicy, recs: tuple) -> Selection:
+    """--ads-file: exactly the listed ads, each resolved to its LATEST sighting in observations (an id that is
+    not there, a URL included, refuses the run with the count). Not the refetch rule's gate or lanes: a named
+    list is the operator's choice, signed as its count and the sha256 of its sorted site/ad_id keys. as_of is
+    the latest of those sightings (from DATA, so a re-plan reproduces the signed plan)."""
+    for flag, on in (("--sample", args.sample), ("--select recruit", getattr(args, "select", "") == "recruit"),
+                     ("--refresh-run", getattr(args, "refresh_run", None))):  # fmt: skip
+        if on:
+            raise SystemExit(f"--ads-file never combines with {flag}: a named list is the whole selection")
+    ids = named_ids(args.ads_file)
+    latest: dict[str, dict] = {}
+    for o in recs[0]:
+        if o.get("ad_id") in ids and (
+            o["ad_id"] not in latest or o["seen_at"] >= latest[o["ad_id"]]["seen_at"]
+        ):
+            latest[o["ad_id"]] = o
+    if unknown := [i for i in ids if i not in latest]:
+        raise SystemExit(f"--ads-file: {len(unknown)} of {len(ids)} ids are not in observations (first: "
+                         f"{', '.join(unknown[:5])}); only ads already sighted on a list can be named")  # fmt: skip
+    if len(ids) > args.max_fetches:
+        raise SystemExit(f"--ads-file names {len(ids)} ads, over the per-run cap --max-fetches {args.max_fetches}: "
+                         "raise --max-fetches (it is signed) or shorten the list")  # fmt: skip
+    keys = sorted(f"{latest[i]['site']}\t{i}" for i in ids)
+    named = {"count": len(ids), "digest": "sha256:" + hashlib.sha256("\n".join(keys).encode()).hexdigest()}
+    todo = [("manual", latest[i]) for i in sorted(ids)]
+    ads = {"as_of": max(o["seen_at"] for _, o in todo), "policy_digest": pol.digest(), "eligible": len(todo),
+           "excluded": {k: 0 for k in plan.EXCLUDED}, "named": named}  # fmt: skip
+    return Selection(todo, None, [], ads)
+
+
+def named_words(named: dict) -> str:
+    return f"named list: {named['count']} ads, {named['digest'][:19]}"
+
+
 def _fetch_plan_doc(args: argparse.Namespace, sel: Selection, source, variant: str) -> dict:
     design = sel.design
     return run_plan(
@@ -988,6 +1045,9 @@ def _fetch_plan_doc(args: argparse.Namespace, sel: Selection, source, variant: s
         as_of=sel.ads["as_of"],  # signed: the run re-selects at THIS time, so it reproduces the plan
         policy_digest=sel.ads["policy_digest"],
         ads=[[r, o["ad_url"]] for r, o in sel.todo],
+        **(
+            {"named": sel.ads["named"]} if sel.ads.get("named") else {}
+        ),  # absent otherwise: plans hash as before
     )
 
 
@@ -1171,8 +1231,9 @@ def cmd_fetch_ads(args: argparse.Namespace) -> int:
         return _fetch_superseding(args)
     pol = policy.from_args(args)
     recs = _records()
-    sel = None
-    if not args.plan and not args.dry_run and not getattr(args, "refresh_run", None):
+    named = bool(getattr(args, "ads_file", None))
+    sel = _named_selection(args, pol, recs) if named else None  # deterministic: no as_of to search for
+    if not named and not args.plan and not args.dry_run and not getattr(args, "refresh_run", None):
         sel = _signed_selection(args, pol, recs)
     sel = sel or _select(args, pol, recs, _iso(_now()))
     todo, design, picks = sel.todo, sel.design, sel.picks
@@ -1222,8 +1283,9 @@ def cmd_fetch_ads(args: argparse.Namespace) -> int:
     _polite(args)
     if stop := crawl.latch_stop(source.site):  # before the postcondition: a latched site is the louder fact
         raise stop
-    _postcondition([{"site": o["site"], "ad_id": o["ad_id"], "url": o["ad_url"]} for _, o in todo], recs,
-                   sel.ads["as_of"], pol, args.sample or args.max_fetches)  # fmt: skip
+    if not named:  # the refetch rule's admissibility; a named list is the operator's signed choice instead
+        _postcondition([{"site": o["site"], "ad_id": o["ad_id"], "url": o["ad_url"]} for _, o in todo], recs,
+                       sel.ads["as_of"], pol, args.sample or args.max_fetches)  # fmt: skip
     approval = gate(args, _fetch_plan_doc(args, sel, source, variant), [variant])
     if approval and "planned" in approval:
         return 0
@@ -1248,7 +1310,8 @@ def cmd_fetch_ads(args: argparse.Namespace) -> int:
     job.doc["ads"] = dict(sel.ads)
     if design:
         job.doc["sample"] = {**design, "manifest": _write_sample_manifest(job, source, design, picks)}
-    how = sample_words(design) if design else "freshly sighted ads, by select_ads"
+    how = (sample_words(design) if design else named_words(sel.ads["named"]) if named
+           else "freshly sighted ads, by select_ads")  # fmt: skip
     card = {
         "command": "fetch-ads",
         "purpose": f"fetch {len(todo)} ad pages ({how})",
@@ -1972,8 +2035,9 @@ def network_args(sp: argparse.ArgumentParser) -> None:
     sp.add_argument(
         "--max-tasks-per-minute",
         type=float,
-        default=crawl.DEFAULT_RATE,
-        help=f"rate limit (default {crawl.DEFAULT_RATE}; ceiling {crawl.MAX_RATE})",
+        default=default_rate(),
+        help=f"rate limit (default {default_rate()}: pipeline.toml [crawl] max_tasks_per_minute, else "
+        f"{crawl.DEFAULT_RATE}; ceiling {crawl.MAX_RATE})",
     )
     sp.add_argument(
         "--approve-politeness-override",
@@ -2109,6 +2173,13 @@ def parser() -> argparse.ArgumentParser:
         "but never opened (no listing, no snapshot), fetch_reason recruit",
     )
     f.add_argument("--dry-run", action="store_true", help="print the plan; no network")
+    f.add_argument(
+        "--ads-file",
+        metavar="PATH",
+        help="fetch exactly these ads: one ad id per line (# comments), a file under DATA or STATE; every id must "
+        "be known from observations (else refused, with the count); capped by --max-fetches; the plan signs "
+        "the count and the digest of the sorted ids; fetch_reason manual. Never with --sample",
+    )
     f.add_argument(
         "--supersede",
         metavar="RUN_ID",
