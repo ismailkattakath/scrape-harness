@@ -62,10 +62,12 @@ def planned(capsys, *opts):
 # Re-recorded 2026-12-03 for SyncPolicy.lanes select_ads.v5 (--pages bands, --stratify none): the bounds sign
 # the fetch-ads step's policy digest, and a lanes bump moves it BY DESIGN (no old signature covers new rules).
 # At v4 they were 8a9e8d9c..., ad51becf..., 345693ab...
+# Re-recorded again 2026-12-03 for pacing: the bounds sign `pacing: {jitter, adaptive}` (before: d5475fb9...,
+# efd8d604..., 802cffb4...), deliberately: bounds signed without it must not authorize jittered runs.
 OLD_REFRESH_HASHES = {
-    "no proxy": ((), "d5475fb9bd5398eb39588712cd1277cceac88ed3dce7673113cae742424eacc6"),
-    "one proxy": ((P1,), "efd8d60468c5d5f9817f3a7f419bf50ea0c93a4fd1373bd5618ee72686284892"),
-    "two proxies": ((P2, P1), "802cffb4e4fb490fe41db94270449e523e62b8886861a9ee7e570d09bc582dc5"),
+    "no proxy": ((), "b740d13a176b3ab0893aaa2fff27d7a457138937f80cf06308ac87f2e42d8cf9"),
+    "one proxy": ((P1,), "fbe74ba585660e9281517a80c726afd090fa60b4b202d90f87ef5740d84c21f8"),
+    "two proxies": ((P2, P1), "33d6908bfe65d4a4ef43f496a30b1fc9312a09bc3a6be14e5c336045dcde0d51"),
 }  # fmt: skip
 
 

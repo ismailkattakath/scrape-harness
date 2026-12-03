@@ -152,6 +152,7 @@ def make(
     blocking: str | None = None,
     proxy: str | None = None,
     selection: str | None = None,
+    pacing: dict | None = None,
 ) -> dict:
     from . import store
 
@@ -176,6 +177,7 @@ def make(
             "planned": planned or {},
             "per_minute": per_minute,
             "eta_s": round(total * 60 / per_minute) if planned and per_minute else None,
+            **({"pacing": pacing} if pacing else {}),  # {jitter, adaptive}: the ETA is then "about"
         },
         "triggered_by": {
             "user": getpass.getuser(),
@@ -226,8 +228,20 @@ def _eta_row(card: dict) -> str:
     if card.get("mode") in ("plan", "dry-run"):
         if sc["eta_s"] is None:
             return "none now (no request planned)"
-        return f"would take ~{_eta(sc['eta_s'])} at {sc['per_minute']}/min"
-    return _eta(sc["eta_s"])
+        return f"would take {_approx(sc)}{_eta(sc['eta_s'])} at {sc['per_minute']}/min{_pace_words(sc)}"
+    return _eta(sc["eta_s"]) + _pace_words(sc)
+
+
+def _approx(sc: dict) -> str:
+    """'about ' when the gaps are jittered (the mean is the rate, a run varies); '~' as before otherwise."""
+    return "about " if (sc.get("pacing") or {}).get("jitter") else "~"
+
+
+def _pace_words(sc: dict) -> str:
+    p = sc.get("pacing") or {}
+    words = [w for w, on in (("jittered 0.5-1.5x", p.get("jitter")),
+                             ("longer if the site is slow", p.get("adaptive"))) if on]  # fmt: skip
+    return f" ({'; '.join(words)})" if words else ""
 
 
 def rows(card: dict) -> list[tuple[str, str]]:

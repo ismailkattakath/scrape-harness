@@ -250,7 +250,7 @@ def build_bounds(ttl: str = DEFAULT_TTL, max_ad_requests: int | None = None) -> 
 
     pl = pipeline.current()
     site = pipeline.consumer().default_site
-    variants, backends, rates, concs = [], [], [], []
+    variants, backends, rates, concs, pacings = [], [], [], [], []
     override = networked = False
     lists, max_lists, max_ads, reasons, ad_policy = [], 0, 0, [], None
     for st in pl.refresh:
@@ -296,12 +296,16 @@ def build_bounds(ttl: str = DEFAULT_TTL, max_ad_requests: int | None = None) -> 
             backends.append(b)
         rates.append(ns.max_tasks_per_minute)
         concs.append(ns.concurrency)
+        pacings.append(cli.pacing(ns))
         override = override or bool(ns.approve_politeness_override)
         networked = networked or cli._networked(ns, [v])  # noqa: SLF001
     if max_ad_requests is not None:
         if max_ad_requests < 0:
             raise SystemExit("--max-ad-requests must be >= 0")
         max_ads = max_ad_requests
+    if any(p != pacings[0] for p in pacings):
+        raise SystemExit("refresh: every site step must pace alike (--no-jitter / --no-adaptive-delay on all or "
+                         "none); the bounds sign ONE pacing")  # fmt: skip
     now = datetime.now(UTC)
     bounds = {
         "command": "refresh",
@@ -313,6 +317,7 @@ def build_bounds(ttl: str = DEFAULT_TTL, max_ad_requests: int | None = None) -> 
         "max_rate_per_minute": max(rates) if rates else crawl.DEFAULT_RATE,
         "concurrency": max(concs) if concs else crawl.CONCURRENCY,
         "politeness_override": override,
+        **({"pacing": pacings[0]} if pacings else {}),  # how the site steps space their GETs (signed)
         "lists": lists,
         "max_list_pages": max_lists,
         "max_ad_requests": max_ads,
@@ -773,6 +778,7 @@ def _card(
         else "needed: ONE bounded Touch ID approval of these bounds (refresh, then approve)",
         planned={"list": bounds["max_list_pages"], "ad": bounds["max_ad_requests"]},
         per_minute=bounds["max_rate_per_minute"],
+        pacing=bounds.get("pacing"),
         proxy=bounds.get("proxy"),
         egress="checked by each networked step at its start (its own egress preflight), never the site",
     )
