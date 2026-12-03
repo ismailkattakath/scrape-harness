@@ -19,6 +19,15 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Fixed
 
+- `nix run .#bench` had two bugs:
+  - **Round 2 could miss its revisit.** `card_changed` needs a sighting strictly after the last fetch, at
+    whole-second resolution, and on a fast machine round 2's crawl could share round 1's fetch second.
+    This turned CI red on a98ce35 with revisit 0. The bench now waits for the next whole second between
+    the rounds.
+  - **It undercounted bytes.** The run log's `path` drops the query, so list pages (`?page=N`) were
+    sized 0. The bench now adds `?page=N` from the event's `page`.
+  - **Corrected figure:** 983.25 bytes per page, not 563.75. `checks.bench` now asserts every round's
+    page bytes.
 - A refresh run keeps the store paths it runs from alive for its whole run.
   - **What happened:** `nix run` roots nothing. On 2026-12-03 a host GC (`nh clean all --keep-since 3d`,
     under launchd) deleted a running refresh's pipeline source, and its 4th step died with "no such

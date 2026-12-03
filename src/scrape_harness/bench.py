@@ -27,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -70,6 +71,9 @@ def run(cli: str, pipeline: Path, fixtures: Path, rev: str) -> dict:
         rounds = []
         for n in (1, 2):
             if n == 2:
+                # card_changed needs a sighting strictly AFTER the last fetch, at whole-second resolution: on a
+                # fast machine round 2's crawl could share round 1's fetch second (CI, 2026-12-03: revisit 0)
+                time.sleep(1.05 - (time.time() % 1))
                 p1 = fx / "list-p1.html"
                 html = p1.read_text()
                 assert CHANGED_PRICE[0] in html, "bench: the fixture card to change is gone"
@@ -138,7 +142,9 @@ def _round(data: Path, docs: list[Path], before: dict, sizes: dict) -> dict:
         for line in log.read_text().splitlines() if log.is_file() else ():
             e = json.loads(line)
             if e.get("event") == "request" and e.get("kind") in ("list", "ad"):
-                byts += sizes.get(str(e.get("path")), 0)
+                # the log's path drops the query; a list page's URL is ...?page=N (its event carries `page`)
+                q = f"?page={e['page']}" if e.get("kind") == "list" and e.get("page") else ""
+                byts += sizes.get(f"{e.get('path')}{q}", 0)
     after = {k: _lines(data / f"{k}.jsonl") for k in ("observations", "listings")}
     new_obs = after["observations"] - before["observations"]
     return {
