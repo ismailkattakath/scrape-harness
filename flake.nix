@@ -661,6 +661,76 @@
                   touch "$out"
                 '';
 
+            # GOES RED WHEN: `nix run .#refresh` does anything but: read the needed secret NAMES from
+            # `preflight refresh --json`, map each unset one to its Keychain item (secretItems, $<NAME>_ITEM wins)
+            # under ONE `secret exec`, run `preflight refresh` then `refresh --approve-network <argv>` under it,
+            # and exit with the CLI's own code (10: the operator approves; 3: a paid count to confirm). Or when
+            # it supplies a count itself, runs refresh after a preflight refusal, or runs without an item for
+            # a needed name. Stub CLI and stub `secret`; synthetic names, never a value.
+            consumer-refresh-app =
+              let
+                stub = pkgs.writeShellScriptBin consumer.cli ''
+                  echo "CALL $* ''${SYN_KEY:+SYN_KEY=set}" >> "$REPORT"
+                  case "$1 $2 ''${3:-}" in
+                    "preflight refresh --json")
+                      printf '{"checks": ['; sep=""
+                      for n in $STUB_NEEDS; do printf '%s{"kind": "secret_env", "name": "%s"}' "$sep" "$n"; sep=", "; done
+                      printf ', {"kind": "egress", "name": "egress"}]}\n'; exit 2 ;;
+                    "preflight refresh ") exit "''${STUB_PREFLIGHT_RC:-0}" ;;
+                    refresh*) exit "''${STUB_REFRESH_RC:-0}" ;;
+                  esac
+                '';
+                secret = pkgs.writeShellScriptBin "secret" ''
+                  [ "$1" = exec ] || exit 9; shift; pairs=()
+                  while [ "$1" != -- ]; do pairs+=("$1"); export "''${1%%=*}=synthetic"; shift; done; shift
+                  echo "SECRET ''${pairs[*]}" >> "$REPORT"; exec "$@"
+                '';
+                tools = self.lib.consumerTools {
+                  inherit pkgs consumer;
+                  cliPackage = stub;
+                  secretItems.SYN_KEY = "ex:syn:key";
+                };
+              in
+              pkgs.runCommandLocal "consumer-refresh-app"
+                {
+                  nativeBuildInputs = [
+                    pkgs.git
+                    secret
+                  ];
+                }
+                ''
+                  export HOME="$TMPDIR" REPORT="$TMPDIR/report"; cd "$TMPDIR"
+                  app=${tools.apps.refresh.program}
+                  fail() { echo "consumer-refresh-app: $*" >&2; cat "$REPORT" err >&2 2>/dev/null; exit 1; }
+                  git init -q repo; printf '[consumer]\ncli = "${consumer.cli}"\n' > repo/pipeline.toml; cd repo
+                  go() { rm -f "$REPORT"; rc=0; "$app" "$@" > out 2> err || rc=$?; }
+                  # a needed name, mapped by secretItems; no approval yet: the plan, exit 10, the operator's next step
+                  STUB_NEEDS="SYN_KEY" STUB_REFRESH_RC=10 go
+                  [ "$rc" = 10 ] || fail "exit $rc, not 10"
+                  grep -qxF "SECRET SYN_KEY=ex:syn:key" "$REPORT" || fail "no secret exec of the declared item"
+                  grep -qxF "CALL preflight refresh SYN_KEY=set" "$REPORT" || fail "preflight did not run under secret exec"
+                  grep -qxF "CALL refresh --approve-network SYN_KEY=set" "$REPORT" || fail "refresh did not run under secret exec"
+                  grep -qF "approve <plan_hash>" err || fail "exit 10 does not name the operator's approve"
+                  # \$<NAME>_ITEM wins; the argv passes through; a paid stop (3) names the confirm form; no count added
+                  SYN_KEY_ITEM=ex:other STUB_NEEDS="SYN_KEY" STUB_REFRESH_RC=3 go --geocode-count 7
+                  [ "$rc" = 3 ] || fail "exit $rc, not 3"
+                  grep -qxF "SECRET SYN_KEY=ex:other" "$REPORT" || fail "SYN_KEY_ITEM did not win"
+                  grep -qxF "CALL refresh --approve-network --geocode-count 7 SYN_KEY=set" "$REPORT" || fail "argv changed"
+                  grep -qF -- "--<step>-count N" err || fail "exit 3 does not name the confirm form"
+                  # already set: no secret exec at all
+                  SYN_KEY=ambient STUB_NEEDS="SYN_KEY" go
+                  [ "$rc" = 0 ] && ! grep -q '^SECRET' "$REPORT" || fail "a set name went through secret exec (exit $rc)"
+                  # a needed name with no item: exit 2 before any preflight or refresh
+                  STUB_NEEDS="SYN_OTHER" go
+                  [ "$rc" = 2 ] && grep -qF "SYN_OTHER_ITEM" err || fail "an unmapped name was not refused (exit $rc)"
+                  ! grep -q '^CALL refresh\|^CALL preflight refresh S\|^CALL preflight refresh $' "$REPORT" || fail "it ran past a missing item"
+                  # a preflight refusal stops it before refresh
+                  STUB_NEEDS="" STUB_PREFLIGHT_RC=2 go
+                  [ "$rc" = 2 ] && ! grep -q '^CALL refresh' "$REPORT" || fail "refresh ran after a preflight refusal (exit $rc)"
+                  if grep -q synthetic out err "$REPORT"; then fail "a value was printed"; fi
+                  touch "$out"
+                '';
+
             # GOES RED WHEN: the leak gate's persona.allow handling is wrong: an allowed form must pass, while
             # the forbidden name alone, a line mixing it with an allowed form, and (unset) the allowed form
             # itself must all fail. Synthetic strings in a throwaway repo; the real lists stay outside.

@@ -8,6 +8,7 @@
 | `packages.plugin` | the Claude Code plugin at the pinned revision |
 | `apps.env-doctor`, `apps.leak-gate`, `apps.public-gate`, `apps.ship` | the consumer tools |
 | `apps.examplesite`, `apps.preflight`, `apps.cli-spec` | the CLI with the checkout's env files loaded (see below) |
+| `apps.refresh` | the one update of the data, `<cli> refresh` end to end (see below) |
 | `lib` | for a consumer flake (`nix eval .#lib --apply builtins.attrNames` lists them); `consumerTools` is below |
 | `templates.default` | the consumer skeleton |
 | `checks` | every gate, run by `nix flake check`: the package (pytest runs inside it), lint and formatting, the CLI smoke, the schema, template and drift gates |
@@ -21,7 +22,8 @@ harness builds its own example consumer's tools with it.
 | Argument | Gives |
 |---|---|
 | `pkgs`, `consumer` | `env-doctor`, `leak-gate`, `public-gate`, `ship` |
-| `cliPackage` | `apps.<cli>`, `apps.preflight`, `apps.cli-spec` (and `appPackages`) |
+| `cliPackage` | `apps.<cli>`, `apps.preflight`, `apps.cli-spec`, `apps.refresh` (and `appPackages`) |
+| `secretItems` | the Keychain item NAME `apps.refresh` reads each secret env var from, e.g. `{ GEOCODE_KEY = "consumer-cli:geocode:apikey"; }` |
 | `cliSpecDoc` (+ `pipeline`) | `checks.cli-spec-drift` |
 
 A consumer merges `apps`, `appPackages` and `checks` into its own outputs.
@@ -43,5 +45,26 @@ A consumer merges `apps`, `appPackages` and `checks` into its own outputs.
 
 `nix run .#preflight -- refresh` is `<cli> preflight refresh`.
 `nix run .#cli-spec -- --format md` is `<cli> cli spec --format md`.
+
+`nix run .#refresh [-- <refresh options>]` is the whole on-demand update,
+so an agent never assembles it by hand:
+
+1. It reads the secret env var names the refresh needs from
+   `<cli> preflight refresh --json` (names only; a resume needs only its
+   unfinished steps'). Each one not already set is read by
+   `secret exec NAME=<item>`: the item is `secretItems.NAME`, or
+   `$NAME_ITEM` when set. A needed name with no item refuses (exit 2).
+2. It runs `<cli> preflight refresh` under that `secret exec`. A MISSING
+   row stops it (exit 2) before any plan.
+3. It runs `<cli> refresh --approve-network <options>`. With no live
+   approval, that saves the plan, prints the `plan_hash` and exits 10: the
+   operator signs it with `<cli> approve <plan_hash>` (Touch ID), then runs
+   the app again. A paid step stops it (exit 3) with its count; the
+   operator confirms it by passing `--<step>-count N`. The app never
+   supplies a count.
+
+The exit code is always the CLI's own. The app passes `--approve-network`
+itself, so the scrape-harness plugin's guard asks the operator before
+`nix run .#refresh` starts, as it does for any approved networked run.
 
 Systems: `systems` in [`flake.nix`](../../flake.nix); `aarch64-darwin` is the target.

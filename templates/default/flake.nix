@@ -74,7 +74,8 @@
         harness.consumerTools {
           inherit pkgs consumer;
           plugin = "${plugin pkgs}";
-          cliPackage = cli pkgs; # apps.<cli>, apps.preflight, apps.cli-spec
+          cliPackage = cli pkgs; # apps.<cli>, apps.preflight, apps.cli-spec, apps.refresh
+          # secretItems = { SITE_API_KEY = "site:api:key"; };  # Keychain item NAMES apps.refresh reads via `secret exec`
           # cliSpecDoc = ./docs/cli.md;  # commit `<cli> cli spec --format md > docs/cli.md`, then this adds checks.cli-spec-drift
           #   (with site_overlay too: `cli spec` renders from this repo's pipeline.toml, never the site file)
           # claudeMd = ./CLAUDE.md;  # after `<cli> claude-md --write` fills its route block, this adds checks.claude-md-drift
