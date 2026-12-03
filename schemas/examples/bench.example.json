@@ -1,0 +1,29 @@
+{
+  "schema": "bench.v1",
+  "rev": "188cb7e",
+  "measured_at": "2026-12-03T10:56:20Z",
+  "platform": "darwin-arm64",
+  "fixture": "examples/example_site on example.invalid (tests/fixtures), --driver fixture: offline",
+  "peak_rss_bytes": 148357120,
+  "bytes_per_page": 563.75,
+  "results_per_request": 1.0,
+  "change_rate": 0.25,
+  "rounds": [
+    {
+      "pages": 5,
+      "requests": 7,
+      "bytes": 3339,
+      "results": 7,
+      "sighted": 4,
+      "revisit": 0
+    },
+    {
+      "pages": 3,
+      "requests": 5,
+      "bytes": 1171,
+      "results": 5,
+      "sighted": 4,
+      "revisit": 1
+    }
+  ]
+}

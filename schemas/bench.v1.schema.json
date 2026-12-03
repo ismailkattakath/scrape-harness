@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bench.v1.schema.json",
+  "title": "bench.v1",
+  "description": "One offline benchmark of the pipeline (`nix run .#bench`, scrape_harness/bench.py): two crawl-lists + fetch-ads rounds on the example consumer's synthetic fixture site, one card changed between them. Every figure is read from what the CLI recorded.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "rev",
+    "measured_at",
+    "platform",
+    "fixture",
+    "peak_rss_bytes",
+    "bytes_per_page",
+    "results_per_request",
+    "change_rate",
+    "rounds"
+  ],
+  "properties": {
+    "schema": {
+      "const": "bench.v1"
+    },
+    "rev": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The harness revision measured (the flake's rev; '-dirty' when the tree was)."
+    },
+    "measured_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "platform": {
+      "type": "string",
+      "description": "sys.platform-machine, e.g. darwin-arm64."
+    },
+    "fixture": {
+      "type": "string"
+    },
+    "peak_rss_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The largest resident set of any CLI child process."
+    },
+    "bytes_per_page": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Bytes of the pages GET (list + ad) / those pages."
+    },
+    "results_per_request": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Records appended to DATA (observations + listings) / site requests (list + ad pages + robots.txt)."
+    },
+    "change_rate": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Round 2's revisit lane (card_changed, stale_7d) / the ads its crawl sighted."
+    },
+    "rounds": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "pages",
+          "requests",
+          "bytes",
+          "results",
+          "sighted",
+          "revisit"
+        ],
+        "properties": {
+          "pages": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "requests": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "results": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sighted": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "revisit": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}
