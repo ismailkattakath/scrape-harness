@@ -10,6 +10,15 @@ The version is the one in `pyproject.toml`.
 
 Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
+### Fixed
+
+- A stage started as a child process (`<cli> run`, every `<cli> refresh` step) now imports the harness
+  from the PACKAGED CLI. The Nix wrapper adds its site paths inside the console script and unsets
+  `PYTHONPATH`, so `sys.executable -m scrape_harness.cli` could not import it. On 2026-12-03 every step
+  of an approved refresh died at import, after sending 0 requests. `tasks.cli_argv` hands the child
+  this process's `sys.path` as `PYTHONPATH`. `checks.child-step` runs a real offline stage through the
+  built CLI with a hostile `PYTHONPATH`; it fails without the fix.
+
 ### Added
 
 - `apps.refresh` from `lib.consumerTools`: `nix run .#refresh [-- <refresh options>]` is the one
