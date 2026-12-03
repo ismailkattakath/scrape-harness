@@ -134,7 +134,7 @@ def test_a_passing_chain_summary_shows_the_list_outcome_and_the_ads_selection(
     assert by["crawl-lists"]["list"]["observations_written"] > 0
     ads = by["fetch-ads"]["ads"]
     assert set(ads["lanes"]) == {"new", "revisit"} and sum(ads["lanes"].values()) == ads["ad_gets"]
-    assert set(ads["excluded"]) == {"tombstoned", "dormant", "quarantined", "held"}
+    assert set(ads["excluded"]) == {"tombstoned", "dormant", "quarantined", "held", "other_region"}
     assert "fetch-ads selection:" in err and f"new {ads['lanes']['new']}, revisit" in err
     assert "crawl-lists list: ok" in err
 

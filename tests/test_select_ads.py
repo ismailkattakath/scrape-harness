@@ -85,13 +85,17 @@ def test_the_digest_covers_the_rule_constants_in_code(monkeypatch, module, name,
 # that version to a fingerprint of the code: change any of these functions and this test fails until
 # `lanes` is bumped (a new key here), so a rule change can never ride under an old signature.
 RULE_MODULES = ["plan", "liveness", "adkey", "breaker", "corrections"]  # whole modules: no helper is missed
-RULE_CODE = [("cli", "fetch_pool"), ("cli", "_passed_lists"), ("cli", "never_opened"), ("cli", "_select")]
+RULE_CODE = [("cli", "fetch_pool"), ("cli", "_passed_lists"), ("cli", "never_opened"), ("cli", "_select"),
+             ("cli", "_in_region"), ("cli", "_crawl_regions"), ("cli", "_sighting_region"),
+             ("cli", "fetch_region")]  # fmt: skip
 PINNED = {
     "select_ads.v2": "sha256:b5e7ab40c7293e656dc33ac25dc84f1df01c667001d538b0d40618d654564299",
     "select_ads.v3": "sha256:ac6d4a246622c94d6de15ba0709f7b1af3534e1ff2ccab1329738daea1f3fa10",
     "select_ads.v4": "sha256:7ca5cbb5787a5b8cf2dadd1f0cdd6d21736d88794f8fd68de21ca72784b01c91",
     # v5 (2026-12-03): --sample --pages LO..HI bands, and --stratify none (depth refuses with no page count)
     "select_ads.v5": "sha256:69ede2ec05c23598a4a78569be98b31a21a029a9c0e913d0b82757482b41d005",
+    # v6 (2026-12-03): fetch-ads --region on every lane (the region helpers joined RULE_CODE)
+    "select_ads.v6": "sha256:3ebb159d4e163967c6c3a97e9199069c0d0b02d9b19a5ae4ed23c1805951fb60",
 }
 
 

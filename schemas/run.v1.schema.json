@@ -497,7 +497,7 @@
           "description": "crawl-lists --mode: walk = pages 1, 2, 3, ..., the next one enqueued only after the current one is handled (ADR-0017 A), a census; frontier = the same, and it may stop at an anchor confirmed against its reference crawl (A.2). Absent: the page-count sample or named pages."
         },
         "subcategory": {"type": "string", "description": "A walk's subcategory: a later frontier finds its reference by it."},
-        "region": {"type": "string", "description": "A walk's region: a later frontier finds its reference by it."},
+        "region": {"type": "string", "description": "The crawl's region (every crawl-lists run from 2026-12-03; walks before): a later frontier finds its reference by it, and fetch-ads --region selects by it."},
         "k": {"type": "integer", "minimum": 2, "description": "A frontier's signed K: a candidate anchor is K consecutive parsed cards holding consecutive places in the reference's parsed order."},
         "order": {"type": "string", "description": "A frontier: the source's declared list order. Only bump_desc allows an early stop; any other value walks to a positive END or the ceiling."},
         "policy_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "A walk's SyncPolicy digest at its start, the rules its approval signed: a resume under another digest is refused (exit 10)."},
@@ -554,6 +554,10 @@
       "additionalProperties": false,
       "description": "fetch-ads: the selection (select_ads) and its outcome. Absent on runs before the field.",
       "properties": {
+        "region": {
+          "type": "string",
+          "description": "fetch-ads --region: the region every lane selected from (a sighting's crawl's list.region; a crawl with none counts as the consumer's default_region). Absent on runs before the field."
+        },
         "named": {
           "type": "object",
           "additionalProperties": false,
@@ -598,6 +602,11 @@
           "additionalProperties": false,
           "description": "Ads left out of the plan, by liveness state. Nothing is ever deleted: dormant ads (only sighted long ago) get 0 GETs.",
           "properties": {
+            "other_region": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Candidates left out because their sighting came from a crawl of another region than ads.region."
+            },
             "tombstoned": {
               "type": "integer",
               "minimum": 0
