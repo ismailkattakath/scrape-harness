@@ -16,6 +16,7 @@ import argparse
 import dataclasses
 import json
 import os
+import re
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -553,7 +554,8 @@ def gate(args: argparse.Namespace, plan_doc: dict, variant_names: list[str]) -> 
         h = approvals.save_plan(plan_doc)
         _card(
             plan_doc["command"],
-            f"PLAN only: nothing is sent (plan_hash {h[:12]}...)",
+            f"PLAN only: nothing is sent (plan_hash {h[:12]}...)"
+            + (f"; {sample_words(plan_doc['sample'])}" if plan_doc.get("sample") else ""),
             state=True,
             mode="plan",
             plan_hash=h,
@@ -885,6 +887,22 @@ def never_opened(cands: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
     ]
 
 
+def sample_words(design: dict) -> str:
+    """One line for a card: how a --sample draws (strata, seed, allocation, and the --pages bands it signs)."""
+    kind = "depth-stratified" if design.get("stratify", "depth") == "depth" else "subcategory-stratified"
+    bands = ", ".join(f"{lo}..{hi}" for lo, hi in design.get("pages") or [])
+    return (f"{kind} sample, seed {design['seed']}, {design['allocation']} allocation"
+            + (f", list pages {bands}" if bands else ""))  # fmt: skip
+
+
+def page_band(text: str) -> tuple[int, int]:
+    """`--pages LO..HI` -> (LO, HI): whole list pages, 1 <= LO <= HI."""
+    m = re.fullmatch(r"([0-9]+)\.\.([0-9]+)", text.strip())
+    if not m or not 1 <= int(m.group(1)) <= int(m.group(2)):
+        raise argparse.ArgumentTypeError(f"{text!r}: a band is LO..HI with 1 <= LO <= HI, e.g. 61..120")
+    return int(m.group(1)), int(m.group(2))
+
+
 @dataclasses.dataclass
 class Selection:
     todo: list[tuple[str, dict]]
@@ -900,6 +918,8 @@ def _select(args: argparse.Namespace, pol: policy.SyncPolicy, recs: tuple, as_of
     recruit = getattr(args, "select", "refetch") == "recruit"
     if recruit and not args.sample:
         raise SystemExit("--select recruit needs --sample N (a seeded, stratified one-off sample)")
+    if getattr(args, "pages", None) and not args.sample:
+        raise SystemExit("--pages needs --sample N: a band limits a sample's draw, not the refetch budget")
     if args.sample and args.seed is None:
         raise SystemExit("--sample needs --seed, so the approved sample is the one fetched")
     pool, excluded, as_of = fetch_pool(recs, pol, as_of, getattr(args, "refresh_run", None))
@@ -911,16 +931,37 @@ def _select(args: argparse.Namespace, pol: policy.SyncPolicy, recs: tuple, as_of
     if recruit:
         cands = never_opened(cands)
     subs = args.subcategories.split(",") if args.subcategories else None
-    picks, strata, lanes = plan.sample_lanes(cands, args.sample, args.seed, args.allocation, subs, pol)
+    bands = sorted(set(getattr(args, "pages", None) or []))
+    if bands:  # the sighting's list page (the latest one plan.eligible kept) in any band
+        cands = [
+            (r, o) for r, o in cands if any(lo <= (o["list"].get("page") or 0) <= hi for lo, hi in bands)
+        ]
+    stratify = getattr(args, "stratify", "depth")
+    in_scope = [o for _, o in cands if not subs or (o["list"].get("subcategory") or "unknown") in subs]
+    if stratify == "depth" and in_scope and all(plan.depth_decile(o) is None for o in in_scope):
+        raise SystemExit(
+            f"--stratify depth: none of the {len(in_scope)} candidates has a list page count (a census walk "
+            "records none), so depth deciles cannot be formed and every pick would land in one stratum. Pass "
+            "--stratify none (subcategory strata only), with --pages LO..HI to choose the list depth."
+        )
+    picks, strata, lanes = plan.sample_lanes(
+        cands, args.sample, args.seed, args.allocation, subs, pol, depth=stratify == "depth"
+    )
     design = {
         "n": args.sample,
         "seed": args.seed,
-        "stratify": args.stratify,
+        "stratify": stratify,
         "allocation": args.allocation,
         "subcategories": subs,
         "strata": strata,
         **({"select": "recruit"} if recruit else {}),
     }
+    if bands:  # signed with the plan; absent without --pages, so an unbanded design is unchanged
+        design |= {"pages": [list(b) for b in bands], "population": len(in_scope)}
+        if (short := args.sample - len(picks)) > 0:
+            design["shortfall"] = short
+            print(f"fetch-ads: shortfall: {short} (asked {args.sample}, the band(s) "
+                  f"{', '.join(f'{lo}..{hi}' for lo, hi in bands)} hold {len(picks)})", file=sys.stderr)  # fmt: skip
     return Selection([(p["reason"], p["obs"]) for p in picks], design, picks, ads | {"lanes": lanes})
 
 
@@ -1196,11 +1237,7 @@ def cmd_fetch_ads(args: argparse.Namespace) -> int:
     job.doc["ads"] = dict(sel.ads)
     if design:
         job.doc["sample"] = {**design, "manifest": _write_sample_manifest(job, source, design, picks)}
-    how = (
-        f"depth-stratified sample, seed {design['seed']}, {design['allocation']} allocation"
-        if design
-        else "freshly sighted ads, by select_ads"
-    )
+    how = sample_words(design) if design else "freshly sighted ads, by select_ads"
     card = {
         "command": "fetch-ads",
         "purpose": f"fetch {len(todo)} ad pages ({how})",
@@ -2020,7 +2057,19 @@ def parser() -> argparse.ArgumentParser:
                    f"(default {policy.DEFAULT.stale_after_d})")  # fmt: skip
     f.add_argument("--sample", type=int, help="pick N candidates, stratified (see --stratify)")
     f.add_argument(
-        "--stratify", choices=["depth"], default="depth", help="strata: (subcategory, depth decile)"
+        "--stratify",
+        choices=["depth", "none"],
+        default="depth",
+        help="strata: depth = (subcategory, depth decile), which needs the list page count (refused when no "
+        "candidate has one, as a census walk's sightings do); none = subcategory only",
+    )
+    f.add_argument(
+        "--pages",
+        action="append",
+        type=page_band,
+        metavar="LO..HI",
+        help="with --sample: draw only ads whose sighting's list page is in LO..HI (inclusive; repeatable, "
+        "the bands are a union); signed into the plan",
     )
     f.add_argument("--seed", type=int, help="seed of the sample's RNG (required with --sample)")
     f.add_argument("--subcategories", help="comma-separated subcategories to sample from (default: all)")

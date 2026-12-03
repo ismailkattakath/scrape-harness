@@ -181,7 +181,41 @@
           "type": "integer"
         },
         "stratify": {
-          "const": "depth"
+          "enum": [
+            "depth",
+            "none"
+          ],
+          "description": "depth: (subcategory, depth decile) strata; none: subcategory strata only."
+        },
+        "pages": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "integer",
+                "minimum": 1
+              }
+            ],
+            "items": false,
+            "minItems": 2
+          },
+          "description": "fetch-ads --pages LO..HI: the list-page bands the draw was limited to (a union, sorted)."
+        },
+        "population": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "With --pages: candidates in the band(s) and subcategories before the draw."
+        },
+        "shortfall": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "With --pages: how many fewer than n the band(s) could give."
         },
         "allocation": {
           "enum": [

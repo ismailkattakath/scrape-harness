@@ -49,6 +49,16 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Added
 
+- `fetch-ads --sample N [--select recruit] --pages LO..HI` (repeatable) draws only ads whose sighting's list
+  page lies in the band(s).
+  - **Deterministic:** the draw is seeded, and gives exactly N or says and records the `shortfall`.
+  - **Signed and shown:** the bands are signed into the plan (`sample.pages`) and named on the run card.
+  - **`--stratify none`:** subcategory strata only. `--stratify depth` now REFUSES when no candidate has a
+    list page count. A census walk records none, so before this its recruit picks silently fell into one
+    `decile: null` stratum.
+  - **Policy version:** `SyncPolicy.lanes` is bumped to `select_ads.v5`, because the selection code changed.
+    The policy digest moves, so a fetch-ads or refresh approval signed earlier refuses (exit 10): plan
+    again. The frozen refresh-plan hashes in `tests/test_refresh_proxy.py` are re-recorded for v5.
 - `docs/decisions/SH-0001-dual-use-posture.md`, the first entry in this repository's own decision series.
   It records what could be misused, the safeguards on by default, the no-adult-domain-examples rule, the
   Store Actor that was assessed and killed, and the choice not to rewrite history.
