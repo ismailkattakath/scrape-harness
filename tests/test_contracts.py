@@ -23,6 +23,7 @@ REF = EXAMPLE / "schemas" / "examples"
         ("ab.v1", EXAMPLES / "ab.example.json"),
         ("approval.v2", EXAMPLES / "approval.example.json"),
         ("sample.v1", EXAMPLES / "sample.example.json"),
+        ("bench.v1", EXAMPLES / "bench.example.json"),
         ("status.v1", EXAMPLES / "status.example.json"),
         ("refresh.v1", EXAMPLES / "refresh.example.json"),
         ("list_snapshot.v1", EXAMPLES / "list_snapshot.example.json"),
@@ -105,6 +106,7 @@ def test_the_core_ships_only_its_own_contracts():
         for n in (
             "ab.v1",
             "approval.v2",
+            "bench.v1",
             "cli.v1",
             "diagnosis.v1",
             "event.v1",

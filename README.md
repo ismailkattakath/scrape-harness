@@ -50,8 +50,9 @@ nix flake init -t github:ismailkattakath/scrape-harness  # start your own consum
 | [Command reference](docs/cli.md) | every command and flag (generated) |
 | [Preflight](docs/preflight.md) · [Incremental sync](docs/sync.md) | the preflight checks; which ad pages get a GET, and why |
 
-[private-consumer](https://github.com/ismailkattakath/private-consumer) is a complete consumer: every site
-specific lives outside its repository, and its tests run on a synthetic site.
+[`examples/example_site`](examples/example_site) with the root [`pipeline.toml`](pipeline.toml) is a
+complete consumer (`examplesite`) on a synthetic site (`example.invalid`): the harness's own tests,
+hooks and flake apps run against it.
 
 ## Contributing
 

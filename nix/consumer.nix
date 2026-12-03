@@ -24,9 +24,9 @@
   # (pass the harness's packages.plugin store path). null: no check.
   claudeMd ? null,
   # The Keychain item NAME (never a value) each secret env var is read from by `apps.refresh`, e.g.
-  # { GEOCODE_KEY = "consumer-cli:geocode:apikey"; }. A Nix argument like extraCatalogue, not a pipeline.toml key, so
+  # { SITE_API_KEY = "site:api:key"; }. A Nix argument like extraCatalogue, not a pipeline.toml key, so
   # neither pipeline.v1 nor the auto-updating plugin's guard changes. `<NAME>_ITEM` in the environment
-  # overrides one (the grafana-admin precedent in private-consumer).
+  # overrides one.
   secretItems ? { },
 }:
 let
@@ -366,7 +366,7 @@ rec {
       + "true\n";
   };
 
-  # The ONE push path (folded in from private-consumer-legacy' `nix run .#ship`). A global core.hooksPath
+  # The ONE push path (`nix run .#ship`). A global core.hooksPath
   # replaces repo hooks, so a pre-push hook cannot be relied on; this is run instead of `git push`.
   # Every gate must pass, in this order, or nothing is pushed (exit 3 = refused before any check).
   ship = pkgs.writeShellApplication {

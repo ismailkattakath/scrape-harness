@@ -20,6 +20,7 @@ them, and the refusal names every one. Then:
    uncomment `claudeMd = ./CLAUDE.md;` in `flake.nix` to drift-check it.
 5. `nix flake check`.
 
-[private-consumer](https://github.com/ismailkattakath/private-consumer) is a complete
-consumer: every site specific lives outside its repository, and its tests run
-on a synthetic site.
+For a complete consumer, see the harness's own example:
+[`examples/example_site`](../../examples/example_site) with the root
+[`pipeline.toml`](../../pipeline.toml) (`examplesite`, on the synthetic site
+`example.invalid`).

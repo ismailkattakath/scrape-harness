@@ -242,7 +242,7 @@ def test_the_copied_tail_line_survives_spaces_apostrophes_and_dollars(tmp_path, 
 
 
 def test_a_flag_approved_stage_and_an_unrated_plan(tmp_path):
-    """Ported from private-consumer-legacy ca12297: a stage approved by flag (not by a signed plan) says so, and
+    """Ported from the first consumer: a stage approved by flag (not by a signed plan) says so, and
     planned requests with no rate set say the ETA is unknown instead of 'none'."""
     c = runcard.make(
         "fetch-ads",
