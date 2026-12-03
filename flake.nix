@@ -481,6 +481,8 @@
                   d = json.load(open(sys.argv[1]))
                   r1, r2 = d["rounds"]
                   assert (r1["pages"], r1["requests"], r2["revisit"]) == (5, 7, 1), d["rounds"]
+                  # every page GET is sized (a list page's ?page=N included): no round may count 0 bytes
+                  assert all(r["bytes"] > 0 and r["bytes"] >= 300 * r["pages"] for r in d["rounds"]), d["rounds"]
                   assert d["change_rate"] == round(r2["revisit"] / r2["sighted"], 4) and d["peak_rss_bytes"] > 0, d
                   EOF
                 '';
