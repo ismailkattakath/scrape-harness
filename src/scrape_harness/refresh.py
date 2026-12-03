@@ -380,6 +380,65 @@ def pick_proxy(bounds: dict, proxies: tuple[str, ...], allowed: tuple[str, ...] 
     return bounds
 
 
+# ── keeping the run's own code alive ─────────────────────────────────────────────────────────────
+
+NIX_STORE = os.environ.get("NIX_STORE_DIR", "/nix/store")
+
+
+def store_paths() -> list[str]:
+    """The /nix/store paths this refresh runs from: the pipeline file (a consumer's packaged CLI points
+    $SCRAPE_HARNESS_PIPELINE at its flake source), this process's console script (the CLI package, whose
+    closure holds that source too), the harness package and the interpreter. `nix run` roots none of them,
+    so a host GC (2026-12-03: `nh clean all --keep-since 3d` under launchd) deleted a running refresh's
+    pipeline source and its 4th step died with "no such pipeline file"."""
+    from . import __file__ as harness
+
+    found = set()
+    for p in (pipeline.current().path, sys.argv[0], harness, sys.executable):
+        try:
+            parts = Path(os.path.abspath(p)).parts
+        except (TypeError, ValueError):
+            continue
+        store = Path(NIX_STORE).parts
+        if len(parts) > len(store) and parts[: len(store)] == store:
+            found.add(str(Path(*parts[: len(store) + 1])))
+    return sorted(found)
+
+
+@contextlib.contextmanager
+def gc_roots(run_id: str):
+    """Indirect GC roots for store_paths(), held while the run executes: `nix-store --add-root <link>
+    --realise <path>` makes <link> a symlink to the path and registers it under /nix/var/nix/gcroots/auto
+    (the Nix manual's indirect root: the path and its closure survive a GC while <link> exists). The links
+    live in STATE/refresh/<run_id>.gcroots/ and are removed on exit; the dangling auto entry is then
+    ignored by the next GC. Outside Nix (no nix-store, or no store path) it roots nothing. A root that
+    cannot be added is said, and the run goes on: rooting protects against a GC, it is not a safety gate."""
+    import shutil
+
+    paths, nix_store = store_paths(), shutil.which("nix-store")
+    d = _dir() / f"{run_id}.gcroots"
+    made: list[Path] = []
+    if paths and nix_store:
+        d.mkdir(parents=True, exist_ok=True)
+        for i, p in enumerate(paths):
+            link = d / str(i)
+            r = subprocess.run(
+                [nix_store, "--add-root", str(link), "--realise", p], capture_output=True, text=True
+            )
+            if r.returncode == 0:
+                made.append(link)
+            else:
+                print(f"warning: could not GC-root {p} for refresh run {run_id} ({r.stderr.strip()[-200:]}); "
+                      "a host GC during the run may delete it", file=sys.stderr)  # fmt: skip
+    try:
+        yield made
+    finally:
+        for link in made:
+            link.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):
+            d.rmdir()
+
+
 # ── running a step ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -845,6 +904,9 @@ def _cmd(args: argparse.Namespace, stack: contextlib.ExitStack) -> int:
     else:
         st["status"] = "running"
         save_state(st)
+    # Before any step: the store paths this run executes from are GC roots until this process ends (a resume
+    # roots again: it is a new process). Released by the ExitStack on every exit, complete, failed or spent.
+    stack.enter_context(gc_roots(st["run_id"]))
     _card(bounds, a["plan_hash"], f"refresh run {st['run_id']}: {' -> '.join(bounds['steps'])}", "run",
           a["approval_id"])  # fmt: skip
     from . import tasks
