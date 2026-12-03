@@ -472,13 +472,14 @@ def test_a_challenge_sign_or_a_block_status_stops(data_dir, tmp_path, status, he
     assert [e["reason"] for e in events if e["kind"] == "challenge"] == [stop]
 
 
-def test_another_5xx_is_crawlees_retry_then_a_failed_request_never_a_stop(data_dir, tmp_path):
+def test_another_5xx_is_a_failed_request_never_a_retry_never_a_stop(data_dir, tmp_path):
     code, job, events = one_ad(
         data_dir, tmp_path, {"file": "p.html", "status": 502}, [("p.html", page("<main>x</main>"))]
     )
     assert code == 0 and job.doc["challenges"] == 0  # not a stop
-    assert job.doc["requests"]["ad_pages"] > 2  # crawlee retried the 502 (AD_A more than once, plus AD_B)
-    assert [e["url"] for e in events if e["kind"] == "failed_request"] == [AD_A]  # then it failed
+    # an ad page is never retried (its retry would be a view past the signed count): AD_A once, AD_B once
+    assert job.doc["requests"]["ad_pages"] == 2
+    assert [e["url"] for e in events if e["kind"] == "failed_request"] == [AD_A]  # it failed, once
 
 
 def test_a_404_page_carrying_only_the_passive_beacon_is_gone_not_a_challenge():
