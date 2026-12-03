@@ -255,6 +255,16 @@ def test_a_fetch_ads_policy_digest_mismatch_is_not_approved_and_appends_nothing(
     assert approvals.consume_bounded(crawl_doc(), st["run_id"], "crawl-lists")  # list steps sign no ad policy
 
 
+def test_a_fetch_ads_step_in_another_region_than_the_signed_one_bites(data_dir):
+    _, st = sign(bounds(region="sample-region"))
+    before = lines(data_dir)
+    for doc in (fetch_doc(region="other-region"), fetch_doc()):  # another region; a step that names none
+        with pytest.raises(approvals.BoundExceeded, match="region"):
+            approvals.consume_bounded(doc, st["run_id"], "fetch-ads")
+    assert lines(data_dir) == before
+    assert approvals.consume_bounded(fetch_doc(region="sample-region"), st["run_id"], "fetch-ads")["bounded"]
+
+
 WALK_SET = {"subcategory": "widgets", "region": "sample-region", "page_count": None, "stride": 1, "start": None,
             "seed": None, "max_pages": 5, "mode": "frontier", "k": 5, "order": "unordered",
             "policy_digest": policy.DEFAULT.digest()}  # fmt: skip
