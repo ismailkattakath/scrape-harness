@@ -57,6 +57,15 @@ def isolated_roots(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_real_gc_roots(monkeypatch):
+    """A test's refresh roots nothing in the real Nix store (its interpreter lives there); tests/test_gcroots.py
+    opts in with its own store paths and a stub nix-store."""
+    from scrape_harness import refresh
+
+    monkeypatch.setattr(refresh, "store_paths", lambda: [])
+
+
+@pytest.fixture(autouse=True)
 def no_clipboard(monkeypatch):
     """The darwin build sandbox is off and /usr/bin/pbcopy exists: never touch the real clipboard."""
     monkeypatch.setenv("EX_NO_CLIPBOARD", "1")
