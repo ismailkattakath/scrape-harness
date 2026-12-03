@@ -1,4 +1,4 @@
-# scrape-harness — the generic core of a polite, typed scraping pipeline (extracted from listing-insights).
+# scrape-harness — the generic core of a polite, typed scraping pipeline.
 #
 #   nix develop          → python (+ deps, the editable CLI), Nix-pinned Chromium, ruff, check-jsonschema, gitleaks
 #   nix run              → the consumer's CLI (packages.default; named by pipeline.toml [consumer].cli)
@@ -28,7 +28,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     flake-parts.follows = "repo-kit/flake-parts";
-    # Kept for consumers that pass `inputs.treefmt-nix.follows` (listing-lens); the formatter is the kit's.
+    # Kept for consumers that pass `inputs.treefmt-nix.follows`; the formatter is the kit's.
     treefmt-nix.follows = "repo-kit/treefmt-nix";
     # The Claude Code plugin lives in the ONE marketplace repo (the input below)
     # (plugins/scrape-harness). Pinned here: the harness's tests, ship's live smoke and every consumer's
@@ -343,7 +343,7 @@
         };
 
       flake = {
-        # For a CONSUMER flake (e.g. listing-insights): the harness as a Python library, its dependency
+        # For a CONSUMER flake (e.g. templates/default): the harness as a Python library, its dependency
         # set, the pinned browser, the CLI wrapper's environment, and the consumer tools (env-doctor,
         # leak-gate, ship) built from the consumer's own pipeline.toml [consumer] table.
         lib = {
@@ -383,6 +383,19 @@
             plugin = pkgs.runCommandLocal "scrape-harness-plugin" { } ''
               cp -r ${kattakath-skills}/plugins/scrape-harness "$out"
             '';
+            # `nix run .#bench`: one OFFLINE benchmark (scrape_harness/bench.py) of the BUILT example CLI on
+            # its synthetic fixture site; prints one bench.v1 (peak RSS, bytes/page, results/request, change
+            # rate), validated by the CLI. Stdlib orchestrator, so a bare python3 runs it.
+            bench = pkgs.writeShellApplication {
+              name = "scrape-harness-bench";
+              runtimeInputs = [ pkgs.python3 ];
+              text = ''
+                exec python3 -I ${./src/scrape_harness/bench.py} \
+                  --cli ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/${consumer.cli} \
+                  --pipeline ${self}/pipeline.toml --fixtures ${self}/tests/fixtures \
+                  --rev ${self.shortRev or self.dirtyShortRev or "unknown"} "$@"
+              '';
+            };
           }
           # the env-loading app wrappers (<cli>, preflight, cli-spec): packages too, so checks build (and
           # shellcheck) them
@@ -391,7 +404,7 @@
 
         apps = forAll (
           pkgs:
-          lib.genAttrs [ "env-doctor" "leak-gate" "public-gate" "ship" ] (n: {
+          lib.genAttrs [ "env-doctor" "leak-gate" "public-gate" "ship" "bench" ] (n: {
             type = "app";
             program = lib.getExe self.packages.${pkgs.stdenv.hostPlatform.system}.${n};
             meta.description = "scrape-harness ${n}";
@@ -446,6 +459,53 @@
                 [ "$rc" = 0 ] || { echo "child-step: \`${consumer.cli} run -s reparse\` exited $rc" >&2; exit 1; }
                 grep -q '"reparsed"' out || { echo "child-step: the reparse child printed no result" >&2; exit 1; }
                 if grep -q 'No module named\|shadowed the pinned' out; then echo "child-step: the child imported the wrong harness" >&2; exit 1; fi
+                touch "$out"
+              '';
+
+            # GOES RED WHEN: `nix run .#bench` cannot produce a valid bench.v1 offline (it runs here, in the
+            # sandbox, with no network), or its counts stop adding up: round 1 GETs 2 list + 3 ad pages, round
+            # 2 revisits exactly the one card the bench changed. Its output is kept as the check's result.
+            bench =
+              pkgs.runCommandLocal "bench"
+                {
+                  nativeBuildInputs = [
+                    self.packages.${system}.bench
+                    pkgs.python3
+                  ];
+                }
+                ''
+                  export HOME="$TMPDIR"
+                  scrape-harness-bench > "$out"
+                  python3 -I - "$out" <<'EOF'
+                  import json, sys
+                  d = json.load(open(sys.argv[1]))
+                  r1, r2 = d["rounds"]
+                  assert (r1["pages"], r1["requests"], r2["revisit"]) == (5, 7, 1), d["rounds"]
+                  assert d["change_rate"] == round(r2["revisit"] / r2["sighted"], 4) and d["peak_rss_bytes"] > 0, d
+                  EOF
+                '';
+
+            # GOES RED WHEN: this PUBLIC repo names a private consumer again (its repo, its CLI, its old name),
+            # anywhere in the tracked tree (`self`: what a push publishes). Containment, 2026-12-03: the
+            # harness points only at its own synthetic example (examples/, example.invalid). The pattern is
+            # assembled from pieces so this file does not match itself; the planted-violation half proves
+            # the grep can fail. Commit messages and history are out of its scope.
+            no-consumer-names =
+              let
+                pat = lib.concatStringsSep "|" [
+                  ("listing" + "[-_ ]?lens")
+                  ("l" + "lens")
+                  ("listing" + "[-_ ]?insights")
+                ];
+              in
+              pkgs.runCommandLocal "no-consumer-names" { nativeBuildInputs = [ pkgs.gnugrep ]; } ''
+                if grep -rniE ${lib.escapeShellArg pat} ${self} > hits; then
+                  echo "no-consumer-names: a private consumer is named in this public repo (file:line):" >&2
+                  cut -d: -f1-2 hits | sed 's|${self}/||' >&2
+                  exit 1
+                fi
+                mkdir planted; printf 'see %s\n' "listing""-lens" > planted/x
+                grep -rqiE ${lib.escapeShellArg pat} planted || { echo "no-consumer-names: a planted name was not found" >&2; exit 1; }
                 touch "$out"
               '';
 

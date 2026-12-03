@@ -5,10 +5,9 @@ tests/golden/pipeline.golden.json freezes what the example pipeline produces: ev
 verdict for a fixed set of commands. A change to pipeline.toml or to the code that reads it shows up here
 as a diff that must be re-recorded deliberately (conftest.check_golden).
 
-Provenance: at 9113947 the same test proved that listing-insights' pipeline.toml reproduces the rows,
-file table and verdicts of its pre-extraction hand-kept lists (captured from listing-insights 8724ad6).
-Phase 3 repeats that capture against listing-insights HEAD immediately before it switches to the harness:
-run runcard.make / store.FILES / its .claude/hooks/guard.py there with the CTX below, then check its new
+Provenance: at 9113947 the same test proved that the first consumer's pipeline.toml reproduced the rows,
+file table and verdicts of its pre-extraction hand-kept lists. A consumer switching to the harness repeats
+that capture: run runcard.make / store.FILES / its guard there with the CTX below, then check its new
 pipeline.toml against the capture with this module's functions.
 """
 

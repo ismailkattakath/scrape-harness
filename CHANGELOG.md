@@ -10,6 +10,13 @@ The version is the one in `pyproject.toml`.
 
 Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
+### Removed
+
+- Every reference to a private consumer: README, the tutorial, the flake-outputs reference, Nix
+  comments, `pyproject.toml` and two test docstrings. The docs point at the harness's own synthetic
+  consumer instead (`examples/example_site` plus the root `pipeline.toml`). `checks.no-consumer-names`
+  fails when one of those names reappears anywhere in the tree; a planted violation turns it red.
+
 ### Fixed
 
 - An ad page is never retried, so a run's ad GETs can never exceed the ads it planned, which is
@@ -27,6 +34,11 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Added
 
+- `nix run .#bench`: one offline benchmark (`scrape_harness/bench.py`, stdlib) of the built example
+  CLI on its synthetic fixture site. It runs two crawl-lists + fetch-ads rounds, with one card changed
+  between them. The output is a `bench.v1` (new schema): peak RSS, bytes per page, results per request
+  and change rate, all read from what the CLI recorded and validated by `<cli> validate bench.v1`.
+  `checks.bench` runs it in the sandbox and checks that its counts add up.
 - `apps.refresh` from `lib.consumerTools`: `nix run .#refresh [-- <refresh options>]` is the one
   update of the data. It reads the needed secret env names from `<cli> preflight refresh --json`,
   reads each unset one by `secret exec NAME=<item>`, runs `preflight refresh` and then
