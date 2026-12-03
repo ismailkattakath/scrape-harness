@@ -19,6 +19,21 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Fixed
 
+- A refresh run keeps the store paths it runs from alive for its whole run.
+  - **What happened:** `nix run` roots nothing. On 2026-12-03 a host GC (`nh clean all --keep-since 3d`,
+    under launchd) deleted a running refresh's pipeline source, and its 4th step died with "no such
+    pipeline file".
+  - **The fix:** before its first step, `refresh` registers an indirect GC root for each store path it runs
+    from: the pipeline file, the CLI package (whose closure holds the source), the harness and the
+    interpreter. It uses `nix-store --add-root <STATE>/refresh/<run_id>.gcroots/<n> --realise <path>`, the
+    Nix manual's indirect root.
+  - **Lifetime:** the roots are removed when the process ends, whether the run completed, failed, was spent
+    or crashed. A resume roots again.
+  - **Outside Nix:** a non-Nix install roots nothing.
+  - **Verified with the real nix-store:** `nix-store --gc --print-roots` lists the link while the run
+    holds it, and not after.
+  - **Tests:** `tests/test_gcroots.py` uses a stub nix-store. It checks that every step runs under the root,
+    and that the root is released on complete, failed, paid-stop and crash, with a resume re-rooting.
 - An ad page is never retried, so a run's ad GETs can never exceed the ads it planned, which is
   what the operator signed. On 2026-12-03 a refresh's fetch-ads step was bounded at 300 ad requests
   and planned 300 ads. Three page loads failed in transit (ERR_TIMED_OUT, ERR_NETWORK_CHANGED ×2),
