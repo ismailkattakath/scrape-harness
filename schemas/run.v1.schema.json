@@ -556,7 +556,19 @@
       "properties": {
         "region": {
           "type": "string",
-          "description": "fetch-ads --region: the region every lane selected from (a sighting's crawl's list.region; a crawl with none counts as the consumer's default_region). Absent on runs before the field."
+          "description": "fetch-ads --region: the region every lane selected from (a sighting's crawl's list.region; a crawl with none counts as the consumer's default_region). Absent on runs before the field, and when several regions were selected (then: regions)."
+        },
+        "regions": {
+          "type": "array",
+          "items": {"type": "string"},
+          "minItems": 2,
+          "uniqueItems": true,
+          "description": "fetch-ads --region repeated: the regions selected from under one budget, sorted. Never with region."
+        },
+        "region_alloc": {
+          "type": "object",
+          "additionalProperties": {"type": "integer", "minimum": 0},
+          "description": "With regions: the new lane's picks per region (largest remainder over each region's eligible new ads; the revisit lane is pooled and not split)."
         },
         "named": {
           "type": "object",

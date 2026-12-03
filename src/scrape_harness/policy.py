@@ -53,7 +53,7 @@ class SyncPolicy:
     breaker_alpha: float = 1e-4
     breaker_floor: int = 5
     parse_streak: bool = True
-    lanes: str = "select_ads.v6"
+    lanes: str = "select_ads.v7"
     frontier_k: int = 5
     confirm_share: float = 0.9
     confirm_inversions: float = 0.05
