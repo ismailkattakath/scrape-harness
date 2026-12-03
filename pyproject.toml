@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "scrape-harness"
 version = "0.1.0"
-description = "A generic, polite, typed scraping-pipeline core (extracted from listing-insights)."
+description = "A generic, polite, typed scraping-pipeline core."
 requires-python = ">=3.12"
 dependencies = [
   "beautifulsoup4",
