@@ -64,7 +64,8 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
   `list.region` (older crawls) counts as the default region. Every crawl-lists run now records
   `list.subcategory` and `list.region`. The region is signed into the plan (and a refresh's bounds, checked per
   step), shown on the card, and recorded as `ads.region` with `ads.excluded.other_region`. `--ads-file` refuses
-  an id only ever sighted in another region. `SyncPolicy.lanes` is `select_ads.v6`: approvals signed before
+  an id only ever sighted in another region. `--supersede` admits in the old run's region (a run before
+  regions: the default) and signs it. `SyncPolicy.lanes` is `select_ads.v6`: approvals signed before
   refuse (exit 10); plan again.
 - `fetch-ads --ads-file PATH`: a targeted fetch of exactly the listed ads.
   - **Input:** one ad id per line, with `#` comments, in a file under DATA or STATE. Ids are deduped.
