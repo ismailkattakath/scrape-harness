@@ -289,7 +289,9 @@ def build_bounds(ttl: str = DEFAULT_TTL, max_ad_requests: int | None = None) -> 
             max_ads = ns.sample if ns.sample else ns.max_fetches
             reasons = ["recruit"] if ns.select == "recruit" else list(REFETCH_REASONS)
             ad_policy = policy.from_args(ns).digest()  # the step's SyncPolicy: consume_bounded compares it
-            ad_region = cli.fetch_region(ns)  # the step's region (signed; consume_bounded compares it)
+            ad_region = cli.region_doc(
+                cli.fetch_regions(ns)
+            )  # its region set (signed; consume_bounded compares)
         if v not in variants:
             variants.append(v)
         b = cli._backend_name(ns, v)  # noqa: SLF001
@@ -324,7 +326,7 @@ def build_bounds(ttl: str = DEFAULT_TTL, max_ad_requests: int | None = None) -> 
         "max_ad_requests": max_ads,
         "fetch_reasons": reasons,
         **({"policy_digest": ad_policy} if ad_policy else {}),  # bounds with no fetch-ads hash as before
-        **({"region": ad_region} if ad_region else {}),  # the fetch-ads step's region (signed)
+        **(ad_region or {}),  # the fetch-ads step's region (one) or regions (several, sorted), signed
         "steps": [s.name for s in pl.refresh],
         "not_before": now.strftime(approvals.FMT),
         "expires_at": (now + approvals.parse_ttl(ttl)).strftime(approvals.FMT),

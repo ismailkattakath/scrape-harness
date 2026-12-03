@@ -77,9 +77,24 @@ def _polite(args: argparse.Namespace) -> crawl.Politeness:
     ).checked()
 
 
-def fetch_region(args: argparse.Namespace) -> str:
-    """fetch-ads --region: the region every lane selects from; default the consumer's default_region."""
-    return getattr(args, "region", None) or pipeline.consumer().default_region
+def fetch_regions(args: argparse.Namespace) -> list[str]:
+    """fetch-ads --region (repeatable): the regions every lane selects from, sorted and deduped; default the
+    consumer's default_region alone."""
+    got = getattr(args, "region", None) or []
+    return sorted(set([got] if isinstance(got, str) else got)) or [pipeline.consumer().default_region]
+
+
+def region_doc(regions: list[str]) -> dict:
+    """How a plan, a refresh's bounds and a run doc sign the region set: `region` (a string) for one, so
+    single-region plans hash as before; `regions` (sorted) for several. Never both."""
+    return {"region": regions[0]} if len(regions) == 1 else {"regions": sorted(regions)}
+
+
+def signed_regions(doc: dict) -> list[str] | None:
+    """The region set a plan, bounds or run doc signed (region_doc's inverse); None when it signed none."""
+    if doc.get("regions"):
+        return sorted(doc["regions"])
+    return [doc["region"]] if doc.get("region") else None
 
 
 def default_rate() -> float:
@@ -579,7 +594,7 @@ def gate(args: argparse.Namespace, plan_doc: dict, variant_names: list[str]) -> 
             f"PLAN only: nothing is sent (plan_hash {h[:12]}...)"
             + (f"; {sample_words(plan_doc['sample'])}" if plan_doc.get("sample") else "")
             + (f"; {named_words(plan_doc['named'])}" if plan_doc.get("named") else "")
-            + (f"; region {plan_doc['region']}" if plan_doc.get("region") else ""),
+            + (f"; region {', '.join(rs)}" if (rs := signed_regions(plan_doc)) else ""),
             state=True,
             mode="plan",
             plan_hash=h,
@@ -868,7 +883,11 @@ def _passed_lists(
 
 
 def fetch_pool(
-    recs: tuple, pol: policy.SyncPolicy, as_of: str, refresh_run: str | None = None, region: str | None = None
+    recs: tuple,
+    pol: policy.SyncPolicy,
+    as_of: str,
+    refresh_run: str | None = None,
+    region: str | list[str] | None = None,
 ) -> tuple[list[dict], dict[str, int], str]:
     """(candidates, excluded, as_of): the fresh-sighting gate over DATA (plan.eligible).
 
@@ -918,11 +937,27 @@ def _crawl_regions(runs: list[dict]) -> dict[str, str | None]:
     }
 
 
-def _in_region(cands: list[dict], runs: list[dict], region: str) -> tuple[list[dict], int]:
-    """(the candidates whose candidate sighting is in `region`, how many were not)."""
+def _in_region(cands: list[dict], runs: list[dict], region) -> tuple[list[dict], int]:
+    """(the candidates whose candidate sighting is in `region`, a name or a set of them, each tagged with its
+    "region" for plan.select_ads' split; how many were not)."""
+    want = {region} if isinstance(region, str) else set(region)
     regions = _crawl_regions(runs)
-    kept = [c for c in cands if _sighting_region(c["obs"], regions) == region]
+    kept = []
+    for c in cands:
+        r = _sighting_region(c["obs"], regions)
+        if r in want:
+            kept.append(c | {"region": r})
     return kept, len(cands) - len(kept)
+
+
+def region_alloc(todo: list[tuple[str, dict]], pool: list[dict]) -> dict[str, int]:
+    """The new lane's picks per region (the revisit lane is pooled across regions, so it is not split)."""
+    of = {plan._ad_key(c["obs"]): c.get("region") for c in pool}  # noqa: SLF001
+    got: dict[str, int] = {}
+    for reason, o in todo:
+        if reason not in plan.REVISIT and (r := of.get(plan._ad_key(o))):  # noqa: SLF001
+            got[r] = got.get(r, 0) + 1
+    return dict(sorted(got.items()))
 
 
 def never_opened(cands: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
@@ -971,13 +1006,14 @@ def _select(args: argparse.Namespace, pol: policy.SyncPolicy, recs: tuple, as_of
         raise SystemExit("--pages needs --sample N: a band limits a sample's draw, not the refetch budget")
     if args.sample and args.seed is None:
         raise SystemExit("--sample needs --seed, so the approved sample is the one fetched")
-    region = fetch_region(args)
-    pool, excluded, as_of = fetch_pool(recs, pol, as_of, getattr(args, "refresh_run", None), region)
+    regions = fetch_regions(args)
+    pool, excluded, as_of = fetch_pool(recs, pol, as_of, getattr(args, "refresh_run", None), regions)
     ads = {"as_of": as_of, "policy_digest": pol.digest(), "eligible": len(pool), "excluded": excluded,
-           "region": region}  # fmt: skip
+           **region_doc(regions)}  # fmt: skip
     if not args.sample:
         todo, lanes = plan.select_ads(pool, args.max_fetches, pol)
-        return Selection(todo, None, [], ads | {"lanes": lanes})
+        alloc = {"region_alloc": region_alloc(todo, pool)} if len(regions) > 1 else {}
+        return Selection(todo, None, [], ads | {"lanes": lanes} | alloc)
     cands = [(c["reason"], c["obs"]) for c in pool]
     if recruit:
         cands = never_opened(cands)
@@ -1013,7 +1049,9 @@ def _select(args: argparse.Namespace, pol: policy.SyncPolicy, recs: tuple, as_of
             design["shortfall"] = short
             print(f"fetch-ads: shortfall: {short} (asked {args.sample}, the band(s) "
                   f"{', '.join(f'{lo}..{hi}' for lo, hi in bands)} hold {len(picks)})", file=sys.stderr)  # fmt: skip
-    return Selection([(p["reason"], p["obs"]) for p in picks], design, picks, ads | {"lanes": lanes})
+    todo = [(p["reason"], p["obs"]) for p in picks]
+    alloc = {"region_alloc": region_alloc(todo, pool)} if len(regions) > 1 else {}  # a sample draws the union
+    return Selection(todo, design, picks, ads | {"lanes": lanes} | alloc)
 
 
 def named_ids(path_text: str) -> list[str]:
@@ -1052,20 +1090,20 @@ def _named_selection(args: argparse.Namespace, pol: policy.SyncPolicy, recs: tup
     if len(ids) > args.max_fetches:
         raise SystemExit(f"--ads-file names {len(ids)} ads, over the per-run cap --max-fetches {args.max_fetches}: "
                          "raise --max-fetches (it is signed) or shorten the list")  # fmt: skip
-    region, regions = fetch_region(args), _crawl_regions(recs[3])
+    want, regions = fetch_regions(args), _crawl_regions(recs[3])
     seen_in: dict[str, set[str]] = {}
     for o in recs[0]:
         if o.get("ad_id") in latest:
             seen_in.setdefault(o["ad_id"], set()).add(_sighting_region(o, regions))
-    if elsewhere := [i for i in ids if region not in seen_in.get(i, set())]:
+    if elsewhere := [i for i in ids if not seen_in.get(i, set()) & set(want)]:
         raise SystemExit(f"--ads-file: {len(elsewhere)} of {len(ids)} ads were only ever seen in another region "
-                         f"than {region} (first: {', '.join(elsewhere[:5])}); pass --region for theirs, or "
-                         "drop them")  # fmt: skip
+                         f"than {', '.join(want)} (first: {', '.join(elsewhere[:5])}); pass --region for theirs, "
+                         "or drop them")  # fmt: skip
     keys = sorted(f"{latest[i]['site']}\t{i}" for i in ids)
     named = {"count": len(ids), "digest": "sha256:" + hashlib.sha256("\n".join(keys).encode()).hexdigest()}
     todo = [("manual", latest[i]) for i in sorted(ids)]
     ads = {"as_of": max(o["seen_at"] for _, o in todo), "policy_digest": pol.digest(), "eligible": len(todo),
-           "excluded": {k: 0 for k in plan.EXCLUDED}, "named": named, "region": region}  # fmt: skip
+           "excluded": {k: 0 for k in plan.EXCLUDED}, "named": named, **region_doc(want)}  # fmt: skip
     return Selection(todo, None, [], ads)
 
 
@@ -1089,8 +1127,9 @@ def _fetch_plan_doc(args: argparse.Namespace, sel: Selection, source, variant: s
         **(
             {"named": sel.ads["named"]} if sel.ads.get("named") else {}
         ),  # absent otherwise: plans hash as before
-        # signed: an approval for one region's ads never covers another's (a supersede keeps its own queue)
+        # signed: an approval for one region set's ads never covers another's
         **({"region": sel.ads["region"]} if sel.ads.get("region") else {}),
+        **({"regions": sel.ads["regions"]} if sel.ads.get("regions") else {}),
     )
 
 
@@ -1125,8 +1164,13 @@ def selection_words(ads: dict) -> str:
         + ", ".join(f"{k} {ex.get(k, 0)}" for k in plan.EXCLUDED)
         + f"; as_of {ads.get('as_of')}, policy {str(ads.get('policy_digest'))[:19]}"
         + (
-            f"; region {ads['region']} ({ex.get('other_region', 0)} in other regions)"
-            if ads.get("region")
+            f"; region {', '.join(rs)} ({ex.get('other_region', 0)} in other regions)"
+            if (rs := signed_regions(ads))
+            else ""
+        )
+        + (
+            "; new lane by region: " + ", ".join(f"{r} {n}" for r, n in ads["region_alloc"].items())
+            if ads.get("region_alloc")
             else ""
         )
     )
@@ -1374,9 +1418,9 @@ def cmd_fetch_ads(args: argparse.Namespace) -> int:
 
 def _admitted(args, old, reqs, scope, recs, pol, source, variant, as_of: str):
     """(plan doc, kept requests, dropped counts, as_of): the old queue admitted at `as_of`, as a plan."""
-    # a supersede continues its run in that run's region (one before regions: the default)
-    region = (old.doc.get("ads") or {}).get("region") or pipeline.consumer().default_region
-    cands, _, as_of = fetch_pool(recs, pol, as_of, None, region)
+    # a supersede continues its run in that run's region set (one before regions: the default)
+    regions = signed_regions(old.doc.get("ads") or {}) or [pipeline.consumer().default_region]
+    cands, _, as_of = fetch_pool(recs, pol, as_of, None, regions)
     kept, dropped = plan.admit(reqs, cands, old.doc["created_at"])
     doc = run_plan(
         args,
@@ -1388,7 +1432,7 @@ def _admitted(args, old, reqs, scope, recs, pol, source, variant, as_of: str):
         as_of=as_of,  # signed: the run admits at THIS time again, so it reproduces the plan
         policy_digest=pol.digest(),
         **({"supersede_scope": scope} if scope != "pending" else {}),
-        region=region,  # signed, like a fetch-ads plan's
+        **region_doc(regions),  # signed, like a fetch-ads plan's
     )
     return doc, kept, dropped, as_of
 
@@ -2226,9 +2270,12 @@ def parser() -> argparse.ArgumentParser:
     f.add_argument("--dry-run", action="store_true", help="print the plan; no network")
     f.add_argument(
         "--region",
+        action="append",
         help="select only ads whose sighting came from a crawl of this region (every lane, --sample and "
         "--select recruit; a crawl with no recorded region counts as the default); default: the consumer's "
-        "default_region; signed",
+        "default_region; signed. Repeat it for several regions under ONE --max-fetches: the new lane is split "
+        "across them in proportion to each region's eligible new ads (largest remainder, ties by region name; "
+        "a region short of its share gives the rest to the others); the revisit lane is pooled",
     )
     f.add_argument(
         "--ads-file",
