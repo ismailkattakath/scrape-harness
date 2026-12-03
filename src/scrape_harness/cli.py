@@ -72,8 +72,16 @@ def _opts(args: argparse.Namespace) -> dict:
 
 def _polite(args: argparse.Namespace) -> crawl.Politeness:
     return crawl.Politeness(
-        args.concurrency, args.max_tasks_per_minute, args.approve_politeness_override
+        args.concurrency, args.max_tasks_per_minute, args.approve_politeness_override, **pacing(args)
     ).checked()
+
+
+def pacing(args: argparse.Namespace) -> dict:
+    """{jitter, adaptive}: how the run spaces its GETs (crawl.Pacer). Signed in every plan and refresh bounds."""
+    return {
+        "jitter": not getattr(args, "no_jitter", False),
+        "adaptive": not getattr(args, "no_adaptive_delay", False),
+    }
 
 
 def list_handler(job: crawl.Run, source, max_pages: int):
@@ -459,6 +467,7 @@ def run_plan(args: argparse.Namespace, command: str, source, variant_names: list
         "concurrency": args.concurrency,
         "max_tasks_per_minute": args.max_tasks_per_minute,
         "politeness_override": bool(args.approve_politeness_override),
+        "pacing": pacing(args),
         "egress_country": egress.home_country(),
         **what,
     }
@@ -561,6 +570,7 @@ def gate(args: argparse.Namespace, plan_doc: dict, variant_names: list[str]) -> 
             plan_hash=h,
             planned=_planned_from(plan_doc),
             per_minute=args.max_tasks_per_minute,
+            pacing=pacing(args),
             egress="checked at run start: 1 request to the egress-check endpoint, never the site"
             if _networked(args, variant_names)
             else None,
@@ -1176,6 +1186,7 @@ def cmd_fetch_ads(args: argparse.Namespace) -> int:
             mode="dry-run",
             planned={"ad": len(todo), "robots": 1} if todo else {},
             per_minute=args.max_tasks_per_minute,
+            pacing=pacing(args),
             selection=selection_words(sel.ads),
             **_dry_run_gates(args, todo),
         )
@@ -1292,7 +1303,7 @@ def _fetch_superseding(args: argparse.Namespace, statuses: tuple[str, ...] = ("s
     if dry:
         _card("fetch-ads", f"DRY RUN: the {len(kept)} admitted {scope} ads of {old.doc['run_id']} (of "
               f"{len(reqs)} queued); nothing is sent", mode="dry-run", planned={"ad": len(kept), "robots": 1}
-              if kept else {}, per_minute=args.max_tasks_per_minute)  # fmt: skip
+              if kept else {}, per_minute=args.max_tasks_per_minute, pacing=pacing(args))  # fmt: skip
         for r in kept:
             print(json.dumps({"reason": r["meta"]["reason"], "url": r["url"]}))
         print(json.dumps({"summary": True, "queued": len(reqs), "admitted": len(kept), "dropped": dropped}))
@@ -1968,6 +1979,17 @@ def network_args(sp: argparse.ArgumentParser) -> None:
         "--approve-politeness-override",
         action="store_true",
         help="the OPERATOR approved exceeding the concurrency/rate ceiling for this run",
+    )
+    sp.add_argument(
+        "--no-jitter",
+        action="store_true",
+        help="space requests exactly 60/rate apart (default: each gap 0.5-1.5x that, mean 60/rate); signed",
+    )
+    sp.add_argument(
+        "--no-adaptive-delay",
+        action="store_true",
+        help="no extra delay when the site is slow (default: a gap is at least 5x the last fetch, <= 30 s); "
+        "signed",
     )
     sp.add_argument(
         "--plan",

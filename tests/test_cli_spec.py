@@ -163,6 +163,8 @@ def test_network_args_is_the_one_definition_the_core_uses():
         ["--concurrency"],
         ["--max-tasks-per-minute"],
         ["--approve-politeness-override"],
+        ["--no-jitter"],
+        ["--no-adaptive-delay"],
         ["--plan"],
     ]
 

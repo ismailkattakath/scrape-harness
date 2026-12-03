@@ -47,6 +47,8 @@ Handled before parsing, so not in the tables: `examplesite plan <command> ...` (
 | `--driver` | value |  | force a backend (fixture = offline); default: the variant's backend |
 | `--fixtures` | value |  | fixture backend: directory with urls.json |
 | `--max-tasks-per-minute` | value | `7` | rate limit (default 7; ceiling 60) |
+| `--no-adaptive-delay` | flag |  | no extra delay when the site is slow (default: a gap is at least 5x the last fetch, <= 30 s); signed |
+| `--no-jitter` | flag |  | space requests exactly 60/rate apart (default: each gap 0.5-1.5x that, mean 60/rate); signed |
 | `--pages` | value | `2` |  |
 | `--plan` | flag |  | print this run's canonical plan and plan_hash for `examplesite approve`; no network |
 | `--proxy-exclude` | value |  | --plan: never choose a [crawl.proxy] url containing TEXT (repeatable); the plan signs the pick |
@@ -141,6 +143,8 @@ Handled before parsing, so not in the tables: `examplesite plan <command> ...` (
 | `--fixtures` | value |  | fixture backend: directory with urls.json |
 | `--max-pages` | value | `60` |  |
 | `--max-tasks-per-minute` | value | `7` | rate limit (default 7; ceiling 60) |
+| `--no-adaptive-delay` | flag |  | no extra delay when the site is slow (default: a gap is at least 5x the last fetch, <= 30 s); signed |
+| `--no-jitter` | flag |  | space requests exactly 60/rate apart (default: each gap 0.5-1.5x that, mean 60/rate); signed |
 | `--plan` | flag |  | print this run's canonical plan and plan_hash for `examplesite approve`; no network |
 | `--proxy-exclude` | value |  | --plan: never choose a [crawl.proxy] url containing TEXT (repeatable); the plan signs the pick |
 | `--run-id` | value |  | default: the latest unfinished run |
@@ -159,6 +163,8 @@ Handled before parsing, so not in the tables: `examplesite plan <command> ...` (
 | `--max-tasks-per-minute` | value | `7` | rate limit (default 7; ceiling 60) |
 | `--min-pages` | value |  | with --mode walk: an END before this many pages is short_census (exit 14) |
 | `--mode` | `walk\|frontier` |  | walk: read pages 1, 2, 3, ..., the next only after the current one is handled, to a positive END or --max-pages (no page-count discovery); stride 1 only (a census). frontier: the same, and it may stop early at an anchor against the latest reference crawl, confirmed by one more page (only for a source whose order is bump_desc) |
+| `--no-adaptive-delay` | flag |  | no extra delay when the site is slow (default: a gap is at least 5x the last fetch, <= 30 s); signed |
+| `--no-jitter` | flag |  | space requests exactly 60/rate apart (default: each gap 0.5-1.5x that, mean 60/rate); signed |
 | `--page-count` | value |  | total pages; read from page 1 when omitted |
 | `--pages` | value |  | read exactly these list pages, in order (no page-count discovery); not with --stride/--start/--seed/--page-count; counts toward --max-pages |
 | `--plan` | flag |  | print this run's canonical plan and plan_hash for `examplesite approve`; no network |
@@ -187,6 +193,8 @@ Handled before parsing, so not in the tables: `examplesite plan <command> ...` (
 | `--fixtures` | value |  | fixture backend: directory with urls.json |
 | `--max-fetches` | value | `40` | without --sample: the budget B, a ceiling (select_ads; an empty pool sends nothing) |
 | `--max-tasks-per-minute` | value | `7` | rate limit (default 7; ceiling 60) |
+| `--no-adaptive-delay` | flag |  | no extra delay when the site is slow (default: a gap is at least 5x the last fetch, <= 30 s); signed |
+| `--no-jitter` | flag |  | space requests exactly 60/rate apart (default: each gap 0.5-1.5x that, mean 60/rate); signed |
 | `--pages` | value |  | with --sample: draw only ads whose sighting's list page is in LO..HI (inclusive; repeatable, the bands are a union); signed into the plan |
 | `--plan` | flag |  | print this run's canonical plan and plan_hash for `examplesite approve`; no network |
 | `--proxy-exclude` | value |  | --plan: never choose a [crawl.proxy] url containing TEXT (repeatable); the plan signs the pick |
@@ -249,6 +257,8 @@ Handled before parsing, so not in the tables: `examplesite plan <command> ...` (
 | `--driver` | value |  | force a backend (fixture = offline); default: the variant's backend |
 | `--fixtures` | value |  | fixture backend: directory with urls.json |
 | `--max-tasks-per-minute` | value | `7` | rate limit (default 7; ceiling 60) |
+| `--no-adaptive-delay` | flag |  | no extra delay when the site is slow (default: a gap is at least 5x the last fetch, <= 30 s); signed |
+| `--no-jitter` | flag |  | space requests exactly 60/rate apart (default: each gap 0.5-1.5x that, mean 60/rate); signed |
 | `--plan` | flag |  | print this run's canonical plan and plan_hash for `examplesite approve`; no network |
 | `--proxy-exclude` | value |  | --plan: never choose a [crawl.proxy] url containing TEXT (repeatable); the plan signs the pick |
 | `--proxy-only` | value |  | --plan: the one configured proxy URL containing TEXT |

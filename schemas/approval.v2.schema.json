@@ -418,6 +418,23 @@
         "politeness_override": {
           "type": "boolean"
         },
+        "pacing": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "jitter",
+            "adaptive"
+          ],
+          "properties": {
+            "jitter": {
+              "type": "boolean"
+            },
+            "adaptive": {
+              "type": "boolean"
+            }
+          },
+          "description": "How the site steps space their GETs (crawl.Pacer): jitter 0.5-1.5x the base gap, adaptive delay when the site is slow. Absent in bounds signed before pacing existed."
+        },
         "lists": {
           "description": "The exact crawl-lists argument sets that decide what is fetched: one per crawl-lists step, in step order; each is crawled at most once per refresh run. A bounds doc signed before crawl-lists could repeat holds one set as an object ({} = no crawl-lists step).",
           "anyOf": [

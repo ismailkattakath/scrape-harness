@@ -1031,6 +1031,11 @@ def consume_bounded(
             f"concurrency {step_doc.get('concurrency')} > {b['concurrency']}",
         ),
         (
+            "pacing" not in b
+            or step_doc.get("pacing") == b["pacing"],  # bounds signed before pacing: unchecked
+            f"pacing {step_doc.get('pacing')} is not the signed {b.get('pacing')}",
+        ),
+        (
             not step_doc.get("politeness_override") or b["politeness_override"],
             "a politeness override that the bounds do not sign",
         ),

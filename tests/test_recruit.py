@@ -75,7 +75,7 @@ def test_the_recruit_plan_binds_the_ids_and_its_card_names_every_request(observe
     assert p["plan"]["select"] == "recruit" and {r for r, _ in p["plan"]["ads"]} == {"recruit"}
     assert len(p["plan"]["ads"]) == 12
     assert "would send 13 requests (ad 12, robots 1)" in err
-    assert "would take ~1 min 51 s at 7.0/min" in err  # 13 requests at 7/min
+    assert "would take about 1 min 51 s at 7.0/min" in err  # 13 requests at 7/min; jittered, so "about"
     assert "Egress: checked at run start: 1 request to the egress-check endpoint, never the site" in err
     assert "approve" in err  # the operator approves this plan_hash before anything is sent
     capsys.readouterr()

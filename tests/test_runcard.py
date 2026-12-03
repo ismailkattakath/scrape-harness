@@ -208,7 +208,9 @@ def test_a_real_dry_run_card_is_consistent(data_dir, capsys):
     assert main(["fetch-ads", "--dry-run"]) == 0
     err = capsys.readouterr().err
     assert (
-        "would send 2 requests (ad 1, robots 1)" in err and "none sent now" in err and "would take ~" in err
+        "would send 2 requests (ad 1, robots 1)" in err
+        and "none sent now" in err
+        and "would take about" in err
     )
     assert "none (no planned requests)" not in err
 
