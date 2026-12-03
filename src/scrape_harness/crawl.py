@@ -97,6 +97,15 @@ class ChallengeDetected(Exception):  # noqa: N818 - raised in the handler so cra
     pass
 
 
+def hand_back(request, reason: str) -> ChallengeDetected:
+    """The exception that hands `request` back to the queue (crawlee reclaims it: still pending, for a
+    resume), while the run stops. crawlee reclaims only a request it may retry, and an ad page is marked
+    no_retry before its GET (count_page), so this clears it: a hand-back during a stop is never sent again
+    in THIS run, it is left for `crawl resume`, which is charged anew."""
+    request.no_retry = False
+    return ChallengeDetected(reason)
+
+
 @dataclass(frozen=True)
 class Politeness:
     concurrency: int = CONCURRENCY
@@ -847,6 +856,13 @@ async def _crawl(
     @crawler.pre_navigation_hook
     async def count_page(ctx) -> None:  # every page GET attempt, HTTP or browser, retries included
         counts["ad_pages" if ctx.request.user_data.get("kind") == "ad" else "list_pages"] += 1
+        if ctx.request.user_data.get("kind") == "ad":
+            # An ad GET is a view of a person's ad, and the signed bound is the PLANNED ad count exactly
+            # (approvals.consume_bounded charges len(ads); a plan approval signs the same N): a retry would
+            # be one view past it, every time. So an ad page is never retried: one GET per planned ad, at
+            # most. A failed ad is not lost: it has no listing, so the next fetch-ads plans it again under
+            # its own bound. (2026-12-03: 300 planned, 3 transit errors retried, 303 GETs sent.)
+            ctx.request.no_retry = True
         lst = job.doc.get("list") or {}
         if (
             walk
@@ -991,7 +1007,7 @@ async def _crawl(
         halt(Stop(EXIT_DATA, f"STOPPED: the data folder refused a write ({e}); fix it, then "
                              f"`{pipeline.consumer().cli} crawl resume`"), "data folder")  # fmt: skip
         if req.user_data.get("kind", "list") != "ad":
-            raise ChallengeDetected("data folder") from None  # crawlee reclaims the request: still pending
+            raise hand_back(req, "data folder") from None  # crawlee reclaims the request: still pending
         runlog.LOG.warning("ad page %s answered but not saved (%s: %s): its view is spent, it is not re-sent",
                            urlsplit(req.url).path, type(e).__name__, e,
                            extra={"event": "ad_unsaved", "reason": type(e).__name__})  # fmt: skip
@@ -999,7 +1015,7 @@ async def _crawl(
     @crawler.router.default_handler
     async def default(ctx) -> None:
         if stopped:  # a stop was requested: hand the request back untouched
-            raise ChallengeDetected("run stopping")
+            raise hand_back(ctx.request, "run stopping")
         silent[0] = 0  # a response: the site answers
         responded.discard(ctx.request.unique_key)
         res = await backend.result(ctx)
@@ -1111,7 +1127,7 @@ async def _crawl(
         if reason and not end:
             stopped.append(_challenge(job, ctx.request.url, reason, res, n_hops))
             crawler.stop(f"challenge: {reason}")
-            raise ChallengeDetected(reason)  # crawlee reclaims the request: it stays pending for resume
+            raise hand_back(ctx.request, reason)  # crawlee reclaims the request: it stays pending for resume
         meta = dict(ctx.request.user_data) | ({"end_marker": True, "reason": reason} if end else {})
         # Order matters: a refused write (re-raised to `refused`) or a Stop is never a parse failure.
         try:

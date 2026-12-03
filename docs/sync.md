@@ -44,6 +44,7 @@ the gate, with 0 GETs. It opens a `parse` incident. A breaker trip opens a
 | A list page failed after its retries | 13 (resumable) | `list.status: failed` |
 | A list page was disallowed by robots.txt | 13 | `list.status: blocked` |
 | An ad page could not be parsed | none: the run goes on | one `parse_failed` event (with `ad_id`), no retry |
+| An ad GET failed in transit (a timeout, a network change) | none: the run goes on | one `failed_request` event, **no retry**: the signed bound is the planned ad count, so a retry would be a view past it; the next fetch-ads plans the ad again |
 | The data folder refused a write after a page answered | 4 (resumable) | a list page is handed back; an ad page stays done in the queue, so no resume GETs it again |
 | A fetch-ads run parsed no ad, and the site's parse failures since its last parsed ad reach `breaker_floor` | 14 | `ads.parse_streak`, `stop{}` |
 | The breaker tripped, or the site is latched | 14 | `breaker{}` on the run doc |

@@ -12,6 +12,12 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Fixed
 
+- An ad page is never retried, so a run's ad GETs can never exceed the ads it planned, which is
+  what the operator signed. On 2026-12-03 a refresh's fetch-ads step was bounded at 300 ad requests
+  and planned 300 ads. Three page loads failed in transit (ERR_TIMED_OUT, ERR_NETWORK_CHANGED ×2),
+  crawlee retried each, and 303 GETs were sent. Each GET is a view of a person's ad. A failed ad keeps
+  no listing, so the next fetch-ads plans it again under its own bound. `tests/test_ad_bound.py` makes
+  one ad time out every time and asserts it is sent once, with `ad_pages` no more than planned.
 - A stage started as a child process (`<cli> run`, every `<cli> refresh` step) now imports the harness
   from the PACKAGED CLI. The Nix wrapper adds its site paths inside the console script and unsets
   `PYTHONPATH`, so `sys.executable -m scrape_harness.cli` could not import it. On 2026-12-03 every step
