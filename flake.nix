@@ -490,6 +490,8 @@
             # harness points only at its own synthetic example (examples/, example.invalid). The pattern is
             # assembled from pieces so this file does not match itself; the planted-violation half proves
             # the grep can fail. Commit messages and history are out of its scope.
+            # Also (docs/decisions/SH-0001): no adult-domain vocabulary in examples, fixtures or docs: a small
+            # word-bounded denylist over the text files of the tree (-I: random bytes can spell a short word).
             no-consumer-names =
               let
                 pat = lib.concatStringsSep "|" [
@@ -497,6 +499,21 @@
                   ("l" + "lens")
                   ("listing" + "[-_ ]?insights")
                 ];
+                vocab =
+                  "\\b("
+                  + lib.concatStringsSep "|" [
+                    ("esc" + "orts?")
+                    ("x" + "xx")
+                    ("ns" + "fw")
+                    ("ero" + "tic")
+                    ("por" + "n")
+                    ("only" + "fans")
+                    ("sex" + "[ -]?work(ers?)?")
+                    ("hoo" + "kers?")
+                    ("feti" + "sh")
+                    ("cam" + "girls?")
+                  ]
+                  + ")\\b";
               in
               pkgs.runCommandLocal "no-consumer-names" { nativeBuildInputs = [ pkgs.gnugrep ]; } ''
                 if grep -rniE ${lib.escapeShellArg pat} ${self} > hits; then
@@ -504,8 +521,15 @@
                   cut -d: -f1-2 hits | sed 's|${self}/||' >&2
                   exit 1
                 fi
+                if grep -rniIE ${lib.escapeShellArg vocab} ${self} > hits; then
+                  echo "no-consumer-names: adult-domain vocabulary in this repo (file:line; SH-0001):" >&2
+                  cut -d: -f1-2 hits | sed 's|${self}/||' >&2
+                  exit 1
+                fi
                 mkdir planted; printf 'see %s\n' "listing""-lens" > planted/x
                 grep -rqiE ${lib.escapeShellArg pat} planted || { echo "no-consumer-names: a planted name was not found" >&2; exit 1; }
+                printf 'a %s fixture\n' "N""SFW" > planted/y
+                grep -rqiIE ${lib.escapeShellArg vocab} planted/y || { echo "no-consumer-names: a planted word was not found" >&2; exit 1; }
                 touch "$out"
               '';
 
