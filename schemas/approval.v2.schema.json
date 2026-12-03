@@ -418,6 +418,10 @@
         "politeness_override": {
           "type": "boolean"
         },
+        "region": {
+          "type": "string",
+          "description": "The fetch-ads step's region (fetch-ads --region, default the consumer's default_region): the step must select in exactly this region. Absent in bounds signed before regions."
+        },
         "pacing": {
           "type": "object",
           "additionalProperties": false,
