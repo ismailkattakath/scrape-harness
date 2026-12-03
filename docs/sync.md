@@ -116,6 +116,15 @@ What counts as fresh:
   same hard cap with B = N (`plan.sample_lanes`). The revisit lane is
   sampled first, with n = ceil(rho * N); the new lane takes what is left.
   The lane is one more stratum, so each design weight N_h / n_h stays exact.
+- `--pages LO..HI` (repeatable; the bands are a union) limits a `--sample`'s
+  draw to ads whose sighting's list page lies in a band.
+  - The bands are signed into the plan (`sample.pages`) and named on the card.
+  - Too few ads in the bands: the sample takes all of them, says the
+    `shortfall` and records it.
+  - `--stratify depth` needs each candidate's list page count. A census walk
+    records none, so with no count at all it refuses rather than silently
+    collapsing to one stratum. `--stratify none` stratifies by subcategory
+    only, and `--pages` then chooses the depth.
 - The postcondition (`plan.assert_admissible`) checks the cap on its own: at
   most ceil(rho * B) planned ads may already have a listing. A superseding
   queue is not re-checked: it can only shrink the plan that queued it, and

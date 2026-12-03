@@ -187,6 +187,7 @@ Handled before parsing, so not in the tables: `examplesite plan <command> ...` (
 | `--fixtures` | value |  | fixture backend: directory with urls.json |
 | `--max-fetches` | value | `40` | without --sample: the budget B, a ceiling (select_ads; an empty pool sends nothing) |
 | `--max-tasks-per-minute` | value | `7` | rate limit (default 7; ceiling 60) |
+| `--pages` | value |  | with --sample: draw only ads whose sighting's list page is in LO..HI (inclusive; repeatable, the bands are a union); signed into the plan |
 | `--plan` | flag |  | print this run's canonical plan and plan_hash for `examplesite approve`; no network |
 | `--proxy-exclude` | value |  | --plan: never choose a [crawl.proxy] url containing TEXT (repeatable); the plan signs the pick |
 | `--refresh-run` | value |  | internal: run as one step of `<cli> refresh` RUN_ID, under its bounded approval (the runner adds it) |
@@ -195,7 +196,7 @@ Handled before parsing, so not in the tables: `examplesite plan <command> ...` (
 | `--seed` | value |  | seed of the sample's RNG (required with --sample) |
 | `--select` | `refetch\|recruit` | `refetch` | refetch (default): the refetch rule; recruit: a one-off --sample of ads seen on list cards but never opened (no listing, no snapshot), fetch_reason recruit |
 | `--stale-after-d` | value |  | a stored copy older than D days is due a revisit (default 7) |
-| `--stratify` | `depth` | `depth` | strata: (subcategory, depth decile) |
+| `--stratify` | `depth\|none` | `depth` | strata: depth = (subcategory, depth decile), which needs the list page count (refused when no candidate has one, as a census walk's sightings do); none = subcategory only |
 | `--subcategories` | value |  | comma-separated subcategories to sample from (default: all) |
 | `--supersede` | value |  | a NEW run of exactly that stopped fetch-ads run's pending ads (its own plan, approval, proxy) |
 | `--variant` | value |  | page variant: http, desktop, desktop-nofp, desktop-unblocked, mobile (default desktop) |

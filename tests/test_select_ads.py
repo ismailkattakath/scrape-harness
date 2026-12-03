@@ -90,6 +90,8 @@ PINNED = {
     "select_ads.v2": "sha256:b5e7ab40c7293e656dc33ac25dc84f1df01c667001d538b0d40618d654564299",
     "select_ads.v3": "sha256:ac6d4a246622c94d6de15ba0709f7b1af3534e1ff2ccab1329738daea1f3fa10",
     "select_ads.v4": "sha256:7ca5cbb5787a5b8cf2dadd1f0cdd6d21736d88794f8fd68de21ca72784b01c91",
+    # v5 (2026-12-03): --sample --pages LO..HI bands, and --stratify none (depth refuses with no page count)
+    "select_ads.v5": "sha256:69ede2ec05c23598a4a78569be98b31a21a029a9c0e913d0b82757482b41d005",
 }
 
 

@@ -418,8 +418,10 @@ def stratified_sample(
     seed: int,
     allocation: str = "equal",
     subcategories: list[str] | None = None,
+    depth: bool = True,
 ) -> tuple[list[dict], list[dict]]:
-    """Pick `n` of the refetch-rule candidates, stratified by (subcategory, depth decile).
+    """Pick `n` of the refetch-rule candidates, stratified by (subcategory, depth decile); depth=False
+    (--stratify none): by subcategory only, every pick's decile None.
 
     Across subcategories: `equal` (the comparison design: Cochran 1977 ch. 5) or `proportional`.
     Within a subcategory: proportional across deciles (largest remainder). Inside a stratum: a seeded
@@ -433,7 +435,7 @@ def stratified_sample(
         sub = o["list"].get("subcategory") or "unknown"
         if subcategories and sub not in subcategories:
             continue
-        strata.setdefault((sub, depth_decile(o)), []).append((reason, o))
+        strata.setdefault((sub, depth_decile(o) if depth else None), []).append((reason, o))
     by_sub: dict[str, dict] = {}
     for (sub, dec), members in strata.items():
         by_sub.setdefault(sub, {})[dec] = len(members)
@@ -469,6 +471,7 @@ def sample_lanes(
     allocation: str,
     subcategories: list[str] | None,
     policy,
+    depth: bool = True,
 ) -> tuple[list[dict], list[dict], dict[str, int]]:
     """(picks, strata, lanes): `stratified_sample` under select_ads' lane rule, so --sample N keeps the HARD
     revisit cap. The revisit lane (card_changed, stale_7d) is sampled first with n = ceil(rho * N), then the
@@ -478,10 +481,10 @@ def sample_lanes(
     `stratified_sample` unchanged, byte for byte."""
     rev = [c for c in cands if c[0] in REVISIT]
     if not rev:
-        picks, strata = stratified_sample(cands, n, seed, allocation, subcategories)
+        picks, strata = stratified_sample(cands, n, seed, allocation, subcategories, depth)
         return picks, strata, {"new": len(picks), "revisit": 0}
     new = [c for c in cands if c[0] not in REVISIT]
-    r_picks, r_strata = stratified_sample(rev, policy.revisit_cap(n), seed, allocation, subcategories)
-    n_picks, n_strata = stratified_sample(new, n - len(r_picks), seed, allocation, subcategories)
+    r_picks, r_strata = stratified_sample(rev, policy.revisit_cap(n), seed, allocation, subcategories, depth)
+    n_picks, n_strata = stratified_sample(new, n - len(r_picks), seed, allocation, subcategories, depth)
     strata = [s | {"lane": "new"} for s in n_strata] + [s | {"lane": "revisit"} for s in r_strata]
     return n_picks + r_picks, strata, {"new": len(n_picks), "revisit": len(r_picks)}

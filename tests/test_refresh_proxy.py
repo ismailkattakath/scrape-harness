@@ -59,10 +59,13 @@ def planned(capsys, *opts):
 
 # Computed from origin/main 1be586e (before the flags existed), in a `git archive` copy, with this file's
 # fixtures and clock. A change that moves one of these breaks every pending approval of such a plan (exit 10).
+# Re-recorded 2026-12-03 for SyncPolicy.lanes select_ads.v5 (--pages bands, --stratify none): the bounds sign
+# the fetch-ads step's policy digest, and a lanes bump moves it BY DESIGN (no old signature covers new rules).
+# At v4 they were 8a9e8d9c..., ad51becf..., 345693ab...
 OLD_REFRESH_HASHES = {
-    "no proxy": ((), "8a9e8d9cf2f98dda4010fa9f158bbcdf056f50d8419ef7ae4cea86a796896ff8"),
-    "one proxy": ((P1,), "ad51becfcedadded88d7ad2771199615f0bcd954206d38f75aca664f67019111"),
-    "two proxies": ((P2, P1), "345693ab2c562ae420cf4a75c90b2899ee78af0d53276f7640c19c7d223d032e"),
+    "no proxy": ((), "d5475fb9bd5398eb39588712cd1277cceac88ed3dce7673113cae742424eacc6"),
+    "one proxy": ((P1,), "efd8d60468c5d5f9817f3a7f419bf50ea0c93a4fd1373bd5618ee72686284892"),
+    "two proxies": ((P2, P1), "802cffb4e4fb490fe41db94270449e523e62b8886861a9ee7e570d09bc582dc5"),
 }  # fmt: skip
 
 
