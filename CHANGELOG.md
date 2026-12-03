@@ -49,6 +49,31 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Added
 
+- Pacing by convention, on by default and signed: `crawl.Pacer` spaces page GETs start to start, for every
+  networked command.
+  - **Jitter:** each gap is 0.5-1.5x the signed base gap 60/rate, uniform with mean 1, so the long-run rate
+    is the signed rate (Scrapy `RANDOMIZE_DOWNLOAD_DELAY`, wget `--random-wait`). `--no-jitter` turns it off.
+  - **Adaptive delay:** a gap is at least 5x the last fetch's duration (failed and timed-out fetches
+    included), at most 30 s. It only adds (Heritrix `delayFactor` / `maxDelayMs`). Heritrix's 3 s
+    `minDelayMs` is NOT adopted: it would cap every run at 20/min, under the 60/min ceiling.
+    `--no-adaptive-delay` turns it off.
+  - **Floor:** no gap is ever under the ceiling's gap (`MAX_RATE` 60/min, or an override's own rate) or
+    robots.txt `Crawl-delay`. A clamp only slows.
+  - **Where it waits:** before a request is taken from the queue, outside crawlee's navigation and handler
+    timeouts. A stop under way skips the wait. crawlee's own `max_tasks_per_minute` stays underneath as a
+    fail-safe at 2x the signed rate (`limiter_rate`).
+  - **Signed:** every plan and refresh bounds sign `pacing: {jitter, adaptive}`, and a refresh refuses steps
+    that pace differently. The card says "about" for a jittered ETA. `DEFAULT_RATE` 7 and `MAX_RATE` 60,
+    concurrency 1 and the challenge stop are unchanged.
+  - **Look first:** crawlee 1.11.1 and 1.11.5 have no jitter, no same-domain delay and no AutoThrottle;
+    `max_tasks_per_minute` is a fixed sleep. `ThrottlingRequestManager` is rejected: in our spike it did not
+    enforce `Crawl-delay` and it swallowed a 429 instead of stopping.
+  - **Measured:** on a real 7/min fetch-ads run log, 5x the fetch time exceeded the 8.57 s base for 29 of 303
+    GETs, adding 6.9% to the run time.
+  - **Re-recorded:** every plan hash moves (the list-walk and refresh frozen hashes are re-recorded), so any
+    earlier approval needs a re-plan. The e2e golden moved too: only its run docs and logs (the card's
+    `scale.pacing`); every data file is unchanged.
+  - **Not covered:** standing approvals do not sign pacing yet.
 - `fetch-ads --sample N [--select recruit] --pages LO..HI` (repeatable) draws only ads whose sighting's list
   page lies in the band(s).
   - **Deterministic:** the draw is seeded, and gives exactly N or says and records the `shortfall`.

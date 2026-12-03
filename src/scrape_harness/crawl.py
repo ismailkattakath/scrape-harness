@@ -111,6 +111,8 @@ class Politeness:
     concurrency: int = CONCURRENCY
     per_minute: float = DEFAULT_RATE
     override: bool = False  # the operator's explicit approval to exceed the ceiling
+    jitter: bool = True  # each gap 0.5-1.5x the signed base (mean = base); off: --no-jitter
+    adaptive: bool = True  # a slow site adds delay (5x the last fetch, <= 30 s); off: --no-adaptive-delay
 
     def checked(self) -> Politeness:
         if self.concurrency < 1 or self.per_minute <= 0:
@@ -122,6 +124,66 @@ class Politeness:
                 f"({CONCURRENCY} / {MAX_RATE}). Only the operator may pass --approve-politeness-override.",
             )
         return self
+
+
+JITTER = (0.5, 1.5)  # Scrapy RANDOMIZE_DOWNLOAD_DELAY, wget --random-wait: uniform, mean 1
+ADAPTIVE_FACTOR = 5.0  # Heritrix delayFactor: wait 5x as long as the last fetch took
+ADAPTIVE_MAX_S = 30.0  # Heritrix maxDelayMs. Its minDelayMs (3 s) is NOT adopted: it would cap every run at
+#                        20/min, under the 60/min ceiling; the floor here is the signed base and the ceiling
+
+
+def RNG():  # noqa: N802 - the pacer's jitter source; unseeded in a run, replaced in a test
+    import random
+
+    return random.Random()
+
+
+def limiter_rate(per_minute: float, ceiling: float, crawl_delay: float | None) -> float:
+    """crawlee's own max_tasks_per_minute: a FAIL-SAFE under the Pacer, which does the real pacing. Twice the
+    signed rate (the jitter's 0.5x bound), never past the ceiling or robots.txt Crawl-delay: if the Pacer were
+    ever bypassed, a run could at worst go 2x the signed rate, never past a hard limit."""
+    cap = min(2 * per_minute, ceiling)
+    return min(cap, 60 / crawl_delay) if crawl_delay else cap
+
+
+class Pacer:
+    """The gap between page-GET starts (start to start), on the run's one site: the signed base gap 60/rate,
+    jittered 0.5-1.5x (mean = base, so the long-run rate is the signed rate), raised by an adaptive delay of
+    5x the last fetch's duration (at most 30 s; it only ADDS), and never under the hard floor: the ceiling's
+    gap and robots.txt Crawl-delay. A clamp only ever slows. Per-gap draws are never recorded (no run doc or
+    log carries them). Concurrency is 1, so one pacer per run is the site's pacer."""
+
+    def __init__(self, per_minute, ceiling, crawl_delay=None, *, jitter=True, adaptive=True, rng=None,
+                 clock=time.monotonic, sleep=asyncio.sleep):  # fmt: skip
+        self.base = 60 / per_minute
+        self.floor = max(60 / ceiling, crawl_delay or 0.0)
+        self.jitter, self.adaptive = jitter, adaptive
+        self.rng = rng or RNG()
+        self.clock, self.sleep = clock, sleep
+        self.last_start: float | None = None
+        self.last_duration: float | None = None
+
+    def next_gap(self) -> float:
+        g = self.base * (self.rng.uniform(*JITTER) if self.jitter else 1.0)
+        if self.adaptive and self.last_duration:
+            g = max(g, min(ADAPTIVE_MAX_S, ADAPTIVE_FACTOR * self.last_duration))
+        return max(g, self.floor)
+
+    async def wait(self, stopping=lambda: False) -> None:
+        """Before the next request is taken from the queue: sleep until its start is due. A stop under way
+        skips the wait (the request stays in the queue for a resume)."""
+        if self.last_start is None or stopping():
+            return
+        delay = self.last_start + self.next_gap() - self.clock()
+        if delay > 0:
+            await self.sleep(delay)
+
+    def started(self) -> None:
+        self.last_start = self.clock()
+
+    def fetched(self, seconds: float) -> None:
+        """The last page attempt's duration (its GET to its result or error, failures included)."""
+        self.last_duration = seconds
 
 
 def event(
@@ -793,9 +855,28 @@ async def _crawl(
     )
     if (delay := robots.get_crawl_delay()) is not None and delay > 0:
         per_minute = min(per_minute, 60 / delay)
+    else:
+        delay = None
 
     rid = job.doc["run_id"]
     stopped: list[Stop] = []
+    # The pacing (Pacer): the signed base gap, jittered and adaptive, floored by the ceiling and Crawl-delay.
+    # It waits BEFORE a request is taken from the queue (outside crawlee's navigation and handler timeouts),
+    # and not at all once a stop is under way, so a stop never strands a taken request. crawlee's own limiter
+    # (limiter_rate) stays underneath as a fail-safe at 2x the signed rate.
+    # (not `ceiling`: that name is the plan's REQUEST ceiling, crawlee's max_requests_per_crawl, below)
+    rate_ceiling = max(MAX_RATE, polite.per_minute)  # an operator override is its own ceiling
+    pacer = Pacer(per_minute, rate_ceiling, delay, jitter=polite.jitter, adaptive=polite.adaptive)
+    take = queue.fetch_next_request
+
+    async def paced_fetch():
+        await pacer.wait(lambda: bool(stopped))
+        req = await take()
+        if req is not None:
+            pacer.started()
+        return req
+
+    queue.fetch_next_request = paced_fetch
     started: dict[str, float] = {}
     attempts = Attempts(counts)
     silent = [0]  # consecutive page attempts with no response (the circuit breaker)
@@ -840,7 +921,7 @@ async def _crawl(
             min_concurrency=1,
             desired_concurrency=1,
             max_concurrency=polite.concurrency,
-            max_tasks_per_minute=per_minute,
+            max_tasks_per_minute=limiter_rate(per_minute, rate_ceiling, delay),
         ),
     )
 
@@ -900,6 +981,7 @@ async def _crawl(
         """One line per page attempt, written once: on its result, or on its error."""
         t0 = started.pop(req.unique_key, None)
         if t0 is not None:
+            pacer.fetched(time.monotonic() - t0)  # the adaptive delay's input: this attempt, success or not
             kind = "ad" if req.user_data.get("kind") == "ad" else "list"
             runlog.request(
                 kind,
@@ -1339,6 +1421,7 @@ def _emit_card(job: Run, info: dict | None, polite: Politeness, backend: str, eg
         roots={"DATA": store.data_dir(), "STATE": store.state_dir()},
         planned=planned,
         per_minute=polite.per_minute,
+        pacing={"jitter": polite.jitter, "adaptive": polite.adaptive},
         variant=job.doc["variant"],
         backend=backend,
         blocking=browser.blocking(variants.get(job.doc["variant"])) if backend == "browser" else None,
