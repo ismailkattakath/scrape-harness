@@ -225,7 +225,9 @@ def select_ads(cands: list[dict], budget: int, policy) -> tuple[list[tuple[str, 
 
     revisit lane (card_changed, stale_7d): q = min(n_revisit, ceil(rho * B)), a HARD cap; card_changed first,
       then the oldest fetch first, then (site, ad_id).
-    new lane: B - q. Split equally across subcategories (`_equal`: a subcategory short of its share gives the
+    new lane: B - q. Across regions first (a candidate's "region", fetch-ads --region repeated): in proportion
+      to each region's new candidates, by largest remainder, ties by region name. Then, inside a region, split
+      equally across subcategories (`_equal`: a subcategory short of its share gives the
       rest to the others); inside one, the latest crawl first (by its latest sighting), then page, position,
       (site, ad_id). Unused revisit quota flows to new by construction; unused new quota never goes back.
     B is a ceiling: an empty pool plans nothing. New picks come first in the request order (today's bumps),
@@ -247,11 +249,20 @@ def select_ads(cands: list[dict], budget: int, policy) -> tuple[list[tuple[str, 
         lst = o.get("list") or {}
         return (-_t(latest).timestamp(), lst.get("page") or 0, lst.get("position") or 0, _ad_key(o))
 
-    by_sub: dict[str, list[dict]] = {}
-    for c in sorted(new, key=new_key):
-        by_sub.setdefault((c["obs"].get("list") or {}).get("subcategory") or "unknown", []).append(c)
-    alloc = _equal(budget - len(rev), {s: len(v) for s, v in by_sub.items()})
-    new = sorted((c for s, v in by_sub.items() for c in v[: alloc[s]]), key=new_key)
+    by_region: dict[str, list[dict]] = {}
+    for c in new:
+        by_region.setdefault(c.get("region") or "", []).append(c)
+    # one budget across regions: B - q split in proportion to each region's eligible new ads (largest
+    # remainder, ties by region name; a region short of its share gives the rest away); one region takes it all
+    per_region = _largest_remainder(budget - len(rev), {r: len(v) for r, v in by_region.items()})
+    picked: list[dict] = []
+    for r, cs in by_region.items():
+        by_sub: dict[str, list[dict]] = {}
+        for c in sorted(cs, key=new_key):
+            by_sub.setdefault((c["obs"].get("list") or {}).get("subcategory") or "unknown", []).append(c)
+        alloc = _equal(per_region[r], {s: len(v) for s, v in by_sub.items()})
+        picked += [c for s, v in by_sub.items() for c in v[: alloc[s]]]
+    new = sorted(picked, key=new_key)
     picks = [(c["reason"], c["obs"]) for c in new + rev]
     return picks, {"new": len(new), "revisit": len(rev)}
 

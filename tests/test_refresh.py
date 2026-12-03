@@ -265,6 +265,28 @@ def test_a_fetch_ads_step_in_another_region_than_the_signed_one_bites(data_dir):
     assert approvals.consume_bounded(fetch_doc(region="sample-region"), st["run_id"], "fetch-ads")["bounded"]
 
 
+@pytest.mark.parametrize(
+    "sent, ok",
+    [
+        ({"regions": ["b", "a"]}, True),  # the same set, in another order
+        ({"regions": ["a", "b", "c"]}, False),  # a region more
+        ({"region": "a"}, False),  # one of the two
+        ({}, False),  # a step that names none
+    ],
+    ids=["same-set", "superset", "subset", "none"],
+)
+def test_the_bounds_check_a_fetch_steps_region_set_exactly(data_dir, sent, ok):
+    _, st = sign(bounds(regions=["a", "b"]))
+    doc = fetch_doc(**sent)
+    if ok:
+        assert approvals.consume_bounded(doc, st["run_id"], "fetch-ads")["bounded"]
+        return
+    before = lines(data_dir)
+    with pytest.raises(approvals.BoundExceeded, match="region"):
+        approvals.consume_bounded(doc, st["run_id"], "fetch-ads")
+    assert lines(data_dir) == before
+
+
 WALK_SET = {"subcategory": "widgets", "region": "sample-region", "page_count": None, "stride": 1, "start": None,
             "seed": None, "max_pages": 5, "mode": "frontier", "k": 5, "order": "unordered",
             "policy_digest": policy.DEFAULT.digest()}  # fmt: skip

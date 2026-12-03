@@ -58,6 +58,14 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Added
 
+- One fetch budget across several regions: `fetch-ads --region a --region b` (repeatable). One run, one
+  `--max-fetches`: the new lane is split across the regions in proportion to each one's eligible new
+  candidates (never opened, fresh, alive at selection time) by largest remainder, ties by region name, and
+  then by subcategory inside each region as before. A region with none gets 0. The revisit lane is pooled
+  under the one rho cap. The plan, a refresh's bounds and the run doc sign `regions` (sorted) for several and
+  `region` for one, so single-region plans are unchanged in shape. A refresh step's region set must equal
+  the signed set. The card and `ads.region_alloc` show the new lane's picks per region. `--ads-file` accepts
+  an id seen in any selected region. `SyncPolicy.lanes` is `select_ads.v7`: plan and approve again.
 - `fetch-ads --region R` (default: the consumer's `default_region`): every selection lane (new, revisit,
   `--select recruit`, `--sample`, a refresh's fetch-ads step) takes only ads whose candidate sighting came
   from a crawl whose run doc records `list.region == R`. A sighting whose crawl has no run doc or no

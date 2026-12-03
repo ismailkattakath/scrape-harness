@@ -200,7 +200,7 @@ Handled before parsing, so not in the tables: `examplesite plan <command> ...` (
 | `--plan` | flag |  | print this run's canonical plan and plan_hash for `examplesite approve`; no network |
 | `--proxy-exclude` | value |  | --plan: never choose a [crawl.proxy] url containing TEXT (repeatable); the plan signs the pick |
 | `--refresh-run` | value |  | internal: run as one step of `<cli> refresh` RUN_ID, under its bounded approval (the runner adds it) |
-| `--region` | value |  | select only ads whose sighting came from a crawl of this region (every lane, --sample and --select recruit; a crawl with no recorded region counts as the default); default: the consumer's default_region; signed |
+| `--region` | value |  | select only ads whose sighting came from a crawl of this region (every lane, --sample and --select recruit; a crawl with no recorded region counts as the default); default: the consumer's default_region; signed. Repeat it for several regions under ONE --max-fetches: the new lane is split across them in proportion to each region's eligible new ads (largest remainder, ties by region name; a region short of its share gives the rest to the others); the revisit lane is pooled |
 | `--rho` | value |  | the revisit lane's hard cap, a share of the budget (default 0.2) |
 | `--sample` | value |  | pick N candidates, stratified (see --stratify) |
 | `--seed` | value |  | seed of the sample's RNG (required with --sample) |

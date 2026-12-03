@@ -66,10 +66,12 @@ def planned(capsys, *opts):
 # efd8d604..., 802cffb4...), deliberately: bounds signed without it must not authorize jittered runs.
 # Re-recorded again 2026-12-03 for fetch-ads --region (lanes select_ads.v6; the bounds sign the step's `region`;
 # before: b740d13a..., fbe74ba5..., 33d6908b...): no old signature covers a region filter.
+# Re-recorded again 2026-12-03 for lanes select_ads.v7 (one budget across several regions; the policy digest the
+# bounds sign moves; before: 378bf69b..., 96116180..., 6c6a4d3e...). A one-region step still signs `region`.
 OLD_REFRESH_HASHES = {
-    "no proxy": ((), "378bf69b0101e3cca450f97e614ae016e2e55ee94a8b1752a6d2d776104b2a83"),
-    "one proxy": ((P1,), "96116180b4ec5b913658879b0ad1f2e3a656fa3a5e77045529b962ec24e739c8"),
-    "two proxies": ((P2, P1), "6c6a4d3ee6af2528bbcb38dc13d9d2b465e5109796371551275fc4f90245f99f"),
+    "no proxy": ((), "f5e2087f73b94c018e1e07261104d3a99ae99d8974878e05eae582aa5e3c2c39"),
+    "one proxy": ((P1,), "1704a3dec60f45cfbe7ef8ee22dfa3e6ad818b253ae3b799a19a80c570923d93"),
+    "two proxies": ((P2, P1), "2917b8b3be7271dbff7c5008657d6c7f535ae4645a2c8bf0a6c8942761b1206a"),
 }  # fmt: skip
 
 

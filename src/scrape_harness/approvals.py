@@ -937,6 +937,13 @@ def refresh_bounds(refresh_run_id: str) -> dict:
     return _refresh_approval(refresh_run_id, chain())["bounds"]
 
 
+def _region_set(doc: dict) -> list[str] | None:
+    """The region set a plan or bounds signed: `regions` (several) or `region` (one); None for neither."""
+    if doc.get("regions"):
+        return sorted(doc["regions"])
+    return [doc["region"]] if doc.get("region") else None
+
+
 def consume_bounded(
     step_doc: dict, refresh_run_id: str, step: str, now: datetime | None = None, dry: bool = False
 ) -> dict:
@@ -1031,11 +1038,11 @@ def consume_bounded(
             f"concurrency {step_doc.get('concurrency')} > {b['concurrency']}",
         ),
         (
-            # a fetch-ads step selects in exactly the signed region (bounds signed before regions: unchecked)
-            "region" not in b
+            # a fetch-ads step selects in exactly the signed region set (bounds signed before regions: unchecked)
+            _region_set(b) is None
             or step_doc.get("command") != "fetch-ads"
-            or step_doc.get("region") == b["region"],
-            f"region {step_doc.get('region')} is not the signed {b.get('region')}",
+            or _region_set(step_doc) == _region_set(b),
+            f"region {_region_set(step_doc)} is not the signed {_region_set(b)}",
         ),
         (
             "pacing" not in b

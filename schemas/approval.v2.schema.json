@@ -420,7 +420,14 @@
         },
         "region": {
           "type": "string",
-          "description": "The fetch-ads step's region (fetch-ads --region, default the consumer's default_region): the step must select in exactly this region. Absent in bounds signed before regions."
+          "description": "The fetch-ads step's region (fetch-ads --region, default the consumer's default_region): the step must select in exactly this region. Absent in bounds signed before regions, and when the step selects several (then: regions)."
+        },
+        "regions": {
+          "type": "array",
+          "items": {"type": "string"},
+          "minItems": 2,
+          "uniqueItems": true,
+          "description": "The fetch-ads step's regions (--region repeated), sorted: the step must select in exactly this set, under one budget. Never with region."
         },
         "pacing": {
           "type": "object",
