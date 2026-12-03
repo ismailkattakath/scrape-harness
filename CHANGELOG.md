@@ -49,6 +49,11 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Added
 
+- `docs/decisions/SH-0001-dual-use-posture.md`, the first entry in this repository's own decision series.
+  It records what could be misused, the safeguards on by default, the no-adult-domain-examples rule, the
+  Store Actor that was assessed and killed, and the choice not to rewrite history.
+  `checks.no-consumer-names` also fails on a small word-bounded denylist of adult-domain vocabulary; a
+  planted word turns it red.
 - `nix run .#bench`: one offline benchmark (`scrape_harness/bench.py`, stdlib) of the built example
   CLI on its synthetic fixture site. It runs two crawl-lists + fetch-ads rounds, with one card changed
   between them. The output is a `bench.v1` (new schema): peak RSS, bytes per page, results per request
