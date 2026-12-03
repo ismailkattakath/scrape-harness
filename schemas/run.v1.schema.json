@@ -554,6 +554,25 @@
       "additionalProperties": false,
       "description": "fetch-ads: the selection (select_ads) and its outcome. Absent on runs before the field.",
       "properties": {
+        "named": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "count",
+            "digest"
+          ],
+          "description": "fetch-ads --ads-file: the named list the plan signed (its count, sha256 of its sorted site<TAB>ad_id keys).",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          }
+        },
         "lanes": {
           "type": "object",
           "additionalProperties": false,

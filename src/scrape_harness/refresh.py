@@ -314,7 +314,7 @@ def build_bounds(ttl: str = DEFAULT_TTL, max_ad_requests: int | None = None) -> 
         "egress_country": egress.home_country(),
         "variants": variants,
         "backends": backends,
-        "max_rate_per_minute": max(rates) if rates else crawl.DEFAULT_RATE,
+        "max_rate_per_minute": max(rates) if rates else cli.default_rate(),
         "concurrency": max(concs) if concs else crawl.CONCURRENCY,
         "politeness_override": override,
         **({"pacing": pacings[0]} if pacings else {}),  # how the site steps space their GETs (signed)
