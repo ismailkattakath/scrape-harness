@@ -158,6 +158,9 @@ def test_a_signed_supersede_reproduces_its_as_of_29_minutes_later(world, network
     assert main(["fetch-ads", "--supersede", world["old"], "--plan", *fix(world["fx"])]) == 0
     p = json.loads(capsys.readouterr().out)
     assert p["plan"]["ads"] == [["new", c["ad_url"]]] and p["plan"]["as_of"] and p["plan"]["policy_digest"]
+    assert (
+        p["plan"]["region"] == "sample-region"
+    )  # the old run's region (before regions: the default), signed
     assert main(["approve", p["plan_hash"]]) == 0
     monkeypatch.setattr(cli, "_now", lambda: t0 + timedelta(minutes=29))
     assert main(["fetch-ads", "--supersede", world["old"], "--approve-network", *fix(world["fx"])]) == 0

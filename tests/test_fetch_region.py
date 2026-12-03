@@ -9,9 +9,10 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from test_admit import fix, world  # noqa: F401 - fixtures
 from test_fresh_gate import card_obs, crawled
 
-from scrape_harness import approvals, cli, crawl, refresh, store
+from scrape_harness import cli, crawl, store
 from scrape_harness.cli import main
 
 NOW = datetime.now(UTC)
@@ -20,8 +21,8 @@ B_IDS = {f"{9000000 + i}" for i in range(5)}  # region B (other-region)
 A_LEGACY = {f"{9000000 + i}" for i in range(10, 13)}  # no crawl_id: legacy = the default region
 
 
-@pytest.fixture
-def two_regions(data_dir):
+def region_b_crawl(data_dir) -> str:
+    """A good crawl recorded in region B: a real fixture crawl (region A), copied with list.region other-region."""
     crawled()  # region A: a real fixture crawl, recorded with list.region = sample-region
     (doc_a,) = [d for d in crawl.run_docs() if d["command"] == "crawl-lists"]
     assert doc_a["list"]["region"] == "sample-region"
@@ -29,10 +30,16 @@ def two_regions(data_dir):
     doc_b["run_id"] = doc_a["run_id"][:-6] + "bbbbbb"
     doc_b["list"]["region"] = "other-region"
     (data_dir / "runs" / f"{store.safe_name(doc_b['run_id'])}.json").write_text(json.dumps(doc_b))
-    seen = ISO(NOW - timedelta(minutes=5))
-    store.append("observations", [card_obs(i, seen, crawl_id=doc_b["run_id"]) for i in range(5)])
-    store.append("observations", [card_obs(i, seen) for i in range(10, 13)])
     return doc_b["run_id"]
+
+
+@pytest.fixture
+def two_regions(data_dir):
+    rb = region_b_crawl(data_dir)
+    seen = ISO(NOW - timedelta(minutes=5))
+    store.append("observations", [card_obs(i, seen, crawl_id=rb) for i in range(5)])
+    store.append("observations", [card_obs(i, seen) for i in range(10, 13)])
+    return rb
 
 
 def ids(rows):
@@ -115,4 +122,17 @@ def test_the_pool_reports_how_many_it_left_to_other_regions(two_regions):
     pol = cli.policy.from_args(cli.parser().parse_args(["fetch-ads"]))
     cands, excluded, _ = cli.fetch_pool(recs, pol, ISO(NOW), region="sample-region")
     assert not {c["obs"]["ad_id"] for c in cands} & B_IDS
-    assert approvals and refresh  # imported for the gate tests' fixtures
+    assert excluded["other_region"] == len(B_IDS)
+
+
+def test_a_supersede_admits_no_ad_whose_latest_sighting_is_in_another_region(world, data_dir, capsys):  # noqa: F811
+    """The old run (made before regions: the default region) queued c; c's latest sighting is now region B."""
+    c = world["ads"][2]
+    rb = region_b_crawl(data_dir)
+    store.append("observations", [card_obs(2, ISO(datetime.now(UTC)), crawl_id=rb)])
+    capsys.readouterr()
+    assert main(["fetch-ads", "--supersede", world["old"], "--dry-run", *fix(world["fx"])]) == 0
+    out = [json.loads(x) for x in capsys.readouterr().out.splitlines()]
+    assert c["ad_url"] not in [x.get("url") for x in out]
+    assert main(["fetch-ads", "--supersede", world["old"], "--plan", "--driver", "browser"]) == 0
+    assert json.loads(capsys.readouterr().out)["planned"] == 0  # c was the one admissible ad: nothing to plan

@@ -1374,7 +1374,9 @@ def cmd_fetch_ads(args: argparse.Namespace) -> int:
 
 def _admitted(args, old, reqs, scope, recs, pol, source, variant, as_of: str):
     """(plan doc, kept requests, dropped counts, as_of): the old queue admitted at `as_of`, as a plan."""
-    cands, _, as_of = fetch_pool(recs, pol, as_of)
+    # a supersede continues its run in that run's region (one before regions: the default)
+    region = (old.doc.get("ads") or {}).get("region") or pipeline.consumer().default_region
+    cands, _, as_of = fetch_pool(recs, pol, as_of, None, region)
     kept, dropped = plan.admit(reqs, cands, old.doc["created_at"])
     doc = run_plan(
         args,
@@ -1386,6 +1388,7 @@ def _admitted(args, old, reqs, scope, recs, pol, source, variant, as_of: str):
         as_of=as_of,  # signed: the run admits at THIS time again, so it reproduces the plan
         policy_digest=pol.digest(),
         **({"supersede_scope": scope} if scope != "pending" else {}),
+        region=region,  # signed, like a fetch-ads plan's
     )
     return doc, kept, dropped, as_of
 
