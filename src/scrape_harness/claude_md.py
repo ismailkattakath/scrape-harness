@@ -61,7 +61,12 @@ def _unquote(v: str) -> str:
 
 def frontmatter(path: Path) -> dict[str, str]:
     """The top-level `key: value` pairs of a Markdown file's YAML frontmatter (stdlib: no YAML library).
-    A quoted value is unquoted; a block scalar (`>`, `|`, with `-`/`+`) joins its indented lines."""
+    A quoted value is unquoted; a block scalar (`>`, `|`, with `-`/`+`) joins its indented lines.
+
+    Hand-rolled on purpose. Considered: PyYAML (and python-frontmatter, which wraps it). Rejected
+    because only flat `key: value` pairs of SKILL.md/agent frontmatter are read, and a YAML library
+    would be one more direct dependency every consumer's CLI pins, for that. Revisit when a field
+    needs nesting, lists or anchors: then use PyYAML's safe_load, never extend this parser."""
     m = re.match(r"^---\n(.*?)\n---\n", path.read_text(), re.S)
     if not m:
         raise Refused(f"{path}: no frontmatter")
