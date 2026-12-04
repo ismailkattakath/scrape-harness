@@ -64,6 +64,30 @@ def secret_gaps(names: list[str]) -> list[str]:
     return [r["name"] for r in secret_rows(needed_secrets(names)) if r["status"] == "missing"]
 
 
+def _proxy_login() -> list[dict]:
+    """[crawl.proxy]'s one login, read OFFLINE through `secret exec` (nothing sent): a locked Keychain or a
+    missing item shows here, before an approval is spent on a run that could not start. No row when no proxy
+    is configured. The detail names the items, never a value."""
+    from . import proxy
+
+    return [
+        {
+            "kind": "proxy_login",
+            "name": item,
+            "status": "missing" if why else "ok",
+            **({"detail": why} if why else {}),
+        }  # fmt: skip
+        for item, why in proxy.login_items().items()
+    ]
+
+
+def proxy_login_gaps() -> list[str]:
+    """The [crawl.proxy] login items that cannot be read (names only); [] with no proxy configured."""
+    from . import proxy
+
+    return [item for item, why in proxy.login_items().items() if why]
+
+
 def _signers() -> dict:
     name = pipeline.knob_name("APPROVAL_SIGNERS")
     try:
@@ -164,6 +188,7 @@ def check(name: str, args: list[str] | None = None, egress: bool = False) -> dic
     rows = secret_rows(needed_secrets(names))
     if networked:
         rows.append(_signers())
+        rows += _proxy_login()
     if sites:
         rows += _site_rows(sites)
     rows.append(_egress(egress))

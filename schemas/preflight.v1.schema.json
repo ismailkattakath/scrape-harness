@@ -20,8 +20,8 @@
       "additionalProperties": false,
       "required": ["kind", "name", "status"],
       "properties": {
-        "kind": { "enum": ["secret_env", "signers", "data_root", "cooldown", "breaker", "egress"] },
-        "name": { "description": "An env var name (secret_env, signers, data_root), a site (cooldown, breaker) or `egress`.", "type": "string", "minLength": 1 },
+        "kind": { "enum": ["secret_env", "signers", "proxy_login", "data_root", "cooldown", "breaker", "egress"] },
+        "name": { "description": "An env var name (secret_env, signers, data_root), a site (cooldown, breaker), `proxy` (proxy_login: [crawl.proxy]'s one login, read offline) or `egress`.", "type": "string", "minLength": 1 },
         "status": { "enum": ["present", "missing", "ok", "blocked", "skipped"] },
         "needed_by": { "description": "secret_env: the declared commands that need it.", "type": "array", "items": { "type": "string" } },
         "detail": { "description": "Why it failed, or what was seen (a cooldown's end, the egress country). Never on a secret_env row.", "type": "string" }

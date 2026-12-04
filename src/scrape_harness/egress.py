@@ -19,7 +19,7 @@ import urllib.error
 import urllib.request
 from datetime import UTC, datetime
 
-from . import pipeline
+from . import pipeline, proxy
 
 DEFAULT_TRACE_URL = "https://www.cloudflare.com/cdn-cgi/trace"
 DEFAULT_HOME = "CA"
@@ -28,7 +28,10 @@ EXIT_EGRESS = 8
 
 
 class EgressRefused(Exception):  # noqa: N818 - a refusal, carried to the CLI as exit 8
-    attempts: int = 1  # the trace requests it took (2 after the cold-tunnel retry)
+    attempts: int = 1  # the trace requests it took (2 after the cold-tunnel retry; 0 when the login failed)
+    cause: str = (
+        "egress"  # egress (the trace failed or answered another country) | proxy_credentials | proxy_config
+    )
 
 
 def trace_url() -> str:
@@ -98,6 +101,11 @@ def preflight(get=None) -> dict:
             egress = parse(get(url))
             break
         except Exception as e:  # noqa: BLE001 - any failure to learn the egress is a refusal
+            if isinstance(e, proxy.ProxyError):  # the proxy's login or config, read before any connection:
+                err = EgressRefused(str(e))  # its own words: item names, never a value
+                cause = "proxy_credentials" if isinstance(e, proxy.ProxyCredentialsError) else "proxy_config"
+                err.attempts, err.cause = attempt - 1, cause  # this one sent nothing; never retried
+                raise err from None
             if attempt == 1 and connection_failed(e):
                 first = e
                 SLEEP(RETRY_WAIT_S)
