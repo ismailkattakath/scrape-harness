@@ -31,6 +31,7 @@ MARKETPLACE = {"source": {"source": "github", "repo": MARKETPLACE_REPO}}
 PLUGIN = f"scrape-harness@{MARKETPLACE_NAME}"
 STATUSLINE = Path(".claude") / "statusline.py"
 STATUSLINE_COMMAND = 'python3 "${CLAUDE_PROJECT_DIR:-.}/.claude/statusline.py"'
+ATTRIBUTION = {"commit": "", "pr": "", "sessionUrl": False}
 
 
 def site_rules(hosts) -> list[str]:
@@ -60,6 +61,10 @@ def render(pl: pipeline.Pipeline | None = None) -> dict:
         "statusLine": {"type": "command", "command": STATUSLINE_COMMAND, "refreshInterval": 5},
         "extraKnownMarketplaces": {MARKETPLACE_NAME: MARKETPLACE},
         "enabledPlugins": {PLUGIN: True},
+        # No AI attribution on commits or PRs: the same block repo-kit's repoKit.claude writes (this
+        # file has its own generator, so the kit's would be a second writer of it). Empty strings hide
+        # the Co-Authored-By trailer and the PR footer; sessionUrl false drops the Claude-Session link.
+        "attribution": ATTRIBUTION,
     }
 
 
