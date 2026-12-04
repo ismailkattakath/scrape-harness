@@ -13,6 +13,9 @@ Only loc / colo / warp / gateway are kept. The trace also reports the public IP;
 
 from __future__ import annotations
 
+import ssl
+import time
+import urllib.error
 import urllib.request
 from datetime import UTC, datetime
 
@@ -25,7 +28,7 @@ EXIT_EGRESS = 8
 
 
 class EgressRefused(Exception):  # noqa: N818 - a refusal, carried to the CLI as exit 8
-    pass
+    attempts: int = 1  # the trace requests it took (2 after the cold-tunnel retry)
 
 
 def trace_url() -> str:
@@ -58,21 +61,62 @@ def fetch(url: str, timeout: float = 10) -> str:
         return r.read(4096).decode("utf-8", errors="replace")
 
 
-def preflight(get=fetch) -> dict:
-    """Return the egress record, or raise EgressRefused. Fails CLOSED: an unreachable or unparsable
-    trace refuses exactly like a foreign country does."""
+# A cold tunnel (operator decision 2026-12-04): a WireGuard tunnel behind the run's proxy (wireproxy) drops its
+# session keys after ~9 idle minutes, and the first handshake after that can be lost; WireGuard retries it after
+# REKEY_TIMEOUT (5 s) and gives a try up after 15 s. The trace's first connection then fails, so it is asked ONCE
+# more, of the same proxy, after RETRY_WAIT_S (> 15 s: a fresh handshake has had its chance by then). Only a
+# failure to CONNECT retries: any answer (a foreign country, an HTTP status, a garbled body) refuses at once.
+RETRY_WAIT_S = 20.0
+SLEEP = time.sleep  # a seam: the tests record the wait instead of sleeping
+
+
+def connection_failed(e: BaseException) -> bool:
+    """True when the trace never got an answer because a connection (to the proxy, or through its tunnel)
+    failed or timed out: refused, reset, dropped, timed out, or the proxy's CONNECT tunnel failed. False for an
+    HTTP response (HTTPError is an answer) and for anything that is not a network failure."""
+    if isinstance(e, urllib.error.HTTPError):
+        return False
+    if isinstance(e, urllib.error.URLError):
+        e = e.reason if isinstance(e.reason, BaseException) else e
+        if isinstance(e, urllib.error.URLError):  # a reason that is only text: not a connection we can name
+            return False
+    if isinstance(e, (TimeoutError, ConnectionError, ssl.SSLEOFError)):  # EOF: dropped mid-TLS
+        return True
+    return isinstance(e, OSError) and str(e).startswith("Tunnel connection failed")
+
+
+def preflight(get=None) -> dict:
+    """Return the egress record, or raise EgressRefused (carrying `attempts`, the trace requests sent). Fails
+    CLOSED: an unreachable or unparsable trace refuses exactly like a foreign country does, after ONE retry
+    when the first failure was a connection failure (a cold tunnel). A record after a retry carries
+    `retries: 1` and the first failure's `first_error` (its type name)."""
+    get = get or fetch
     url, home = trace_url(), home_country()
-    try:
-        egress = parse(get(url))
-    except Exception as e:  # noqa: BLE001 - any failure to learn the egress is a refusal
-        raise EgressRefused(
-            f"egress preflight failed ({type(e).__name__}) at {url}; refusing to crawl"
-        ) from e
+    first: BaseException | None = None
+    for attempt in (1, 2):
+        try:
+            egress = parse(get(url))
+            break
+        except Exception as e:  # noqa: BLE001 - any failure to learn the egress is a refusal
+            if attempt == 1 and connection_failed(e):
+                first = e
+                SLEEP(RETRY_WAIT_S)
+                continue
+            how = f", after 1 retry (first: {type(first).__name__})" if first else ""
+            err = EgressRefused(
+                f"egress preflight failed ({type(e).__name__}) at {url}{how}; refusing to crawl"
+            )
+            err.attempts = attempt
+            raise err from e
     egress |= {"checked_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "trace_url": url}
+    if first:
+        egress |= {"retries": 1, "first_error": type(first).__name__}
     loc = egress.get("loc", "").upper()
     if loc != home:
-        raise EgressRefused(
+        err = EgressRefused(
             f"egress is {loc or 'unknown'} (colo {egress.get('colo', '?')}, warp {egress.get('warp', '?')}), "
             f"not {home}. A VPN or proxy is probably on. Disconnect it and re-run; there is no override."
         )
+        err.attempts = 2 if first else 1
+        raise err
     return egress

@@ -749,6 +749,14 @@
         "trace_url": {
           "type": "string",
           "format": "uri"
+        },
+        "retries": {
+          "const": 1,
+          "description": "The first trace failed to connect (a cold tunnel) and the one retry, of the same proxy after egress.RETRY_WAIT_S, passed. Absent when the first trace passed. requests.egress_trace counts both."
+        },
+        "first_error": {
+          "type": "string",
+          "description": "With retries: the first trace's failure, by its exception type name only."
         }
       }
     },
