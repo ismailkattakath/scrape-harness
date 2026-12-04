@@ -9,7 +9,8 @@ name: ci
 #
 # Offline by construction: `nix flake check` builds the package, and pytest runs inside
 # that build, in the Nix sandbox (no network on Linux). The runner fetches only Nix inputs
-# and binary-cache paths. Nothing here needs a secret.
+# and binary-cache paths. ONE job holds a secret: `cachix-push`, on pushes to main only
+# (the maintainer's own commits, never PR code), writes the build closure to Cachix.
 
 on:
   push:
@@ -27,7 +28,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
-  contents: read            # no secrets in CI: a PR runs contributor code
+  contents: read            # a PR runs contributor code: no job a PR triggers sees a secret
 
 jobs:
   # THE ONLY REQUIRED CHECK. Its job id is part of the ruleset; never rename it.
@@ -70,3 +71,28 @@ jobs:
     with:
       all-systems-eval: true
       timeout-minutes: 60
+
+  # Warms the kattakath Cachix with the dev shell's closure (python with crawlee and the
+  # from-source impit build, ~4 of ~9.7 min per flake-check leg), so later runs substitute it.
+  # Push to main ONLY: the token is a cache WRITE key. Not in gate.needs on purpose: it
+  # observes main, it never blocks a merge, and ci-watch still reports it when it fails.
+  # The action pins are nix-config's own (nix-ci-impl.yml).
+  cachix-push:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04-arm, ubuntu-24.04]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@bb0495a1086c46893eee56f32fd192dfe4a15bb9 # v32.0.0
+      - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        with:
+          name: kattakath
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: realise the dev shell's closure (cachix-action pushes it in its post step)
+        run: nix develop --command true
