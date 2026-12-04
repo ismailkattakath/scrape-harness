@@ -200,7 +200,7 @@ async def block(
 
             px = proxy.config()
             resp = {"response": "Default"}
-            if ev.get("authChallenge", {}).get("source") == "Proxy" and px:
+            if ev.get("authChallenge", {}).get("source") == "Proxy" and px and px.authenticated:
                 user, password = proxy.credentials(px)
                 resp = {"response": "ProvideCredentials", "username": user, "password": password}
             with contextlib.suppress(Exception):  # the page closed meanwhile

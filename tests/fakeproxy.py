@@ -11,8 +11,10 @@ from urllib.parse import urlsplit
 
 
 class FakeProxy:
-    def __init__(self, user: str, password: str, upstream: tuple[str, int]):
+    def __init__(self, user: str | None, password: str | None, upstream: tuple[str, int]):
+        """user None: an auth-less proxy, which serves every request without a Proxy-Authorization."""
         self.user, self.password, self.upstream = user, password, upstream
+        self.auth_headers: list[str | None] = []  # each request's Proxy-Authorization, as sent
         self.seen: list[tuple[str, str]] = []  # (how, host as the client sent it)
         self.refused: list[str] = []  # non-.invalid targets: never connected
         self.paths: list[tuple[str, str]] = []  # (host, path) of each absolute-URI (http) request
@@ -49,7 +51,8 @@ class FakeProxy:
         method, target, _ = lines[0].split(" ", 2)
         hdrs = {ln.split(":", 1)[0].lower(): ln.split(":", 1)[1].strip() for ln in lines[1:] if ":" in ln}
         want = "Basic " + base64.b64encode(f"{self.user}:{self.password}".encode()).decode()
-        if hdrs.get("proxy-authorization") != want:
+        self.auth_headers.append(hdrs.get("proxy-authorization"))
+        if self.user is not None and hdrs.get("proxy-authorization") != want:
             self.unauthenticated += 1
             w.write(
                 b"HTTP/1.1 407 Proxy Authentication Required\r\n"
