@@ -58,6 +58,13 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Added
 
+- The egress preflight retries ONCE on a cold tunnel. When the first trace request fails to CONNECT
+  (refused, reset, timed out, the proxy's CONNECT failed, or the connection dropped mid TLS handshake), it
+  waits `egress.RETRY_WAIT_S` (20 s, longer than WireGuard's 15 s handshake give-up) and asks the same proxy
+  once more. Any answer refuses at once, as before: another country, an HTTP status, a body it cannot parse,
+  or a certificate it cannot verify. The run record carries `egress.retries: 1` and `egress.first_error`,
+  `requests.egress_trace` counts both requests, the live log has an `egress_retry` line, and the card's
+  Egress row says "ok after 1 retry (cold tunnel)". A second failure is still exit 8.
 - One fetch budget across several regions: `fetch-ads --region a --region b` (repeatable). One run, one
   `--max-fetches`: the new lane is split across the regions in proportion to each one's eligible new
   candidates (never opened, fresh, alive at selection time) by largest remainder, ties by region name, and
