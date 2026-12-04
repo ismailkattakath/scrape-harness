@@ -49,16 +49,8 @@ jobs:
   # Secrets over the WHOLE history: a value one commit adds and a later one removes still leaks.
   gitleaks:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - name: gitleaks over all history
-        run: >
-          docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1
-          git --no-banner --redact .
+    # The ONE shared reusable (kattakath/.github gitleaks.yml).
+    uses: kattakath/.github/.github/workflows/gitleaks.yml@a902bd23874fac263d47e9dd2f70c96dd945ea61 # v1.2.0
 
   flake-check:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true'
