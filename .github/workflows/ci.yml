@@ -1,6 +1,6 @@
 name: ci
 
-# ONE required check: `gate` (shared landing system, kattakath/.github@3d5ad5b9e04c853dbb0d82446255c9ef9230332a).
+# ONE required check: `gate` (shared landing system, kattakath/.github; the pins below).
 # `gate` always runs and asserts each job it needs ended EXACTLY as this event expects:
 # `success` where it should run, `skipped` where it should not. A skipped job reports
 # Success (GitHub docs), so a skippable job must never BE the required check.
@@ -39,7 +39,7 @@ jobs:
     timeout-minutes: 2
     steps:
       # `expect` holds a deliberate SECOND copy of the heavy jobs' `if:`. If they drift, gate goes red.
-      - uses: kattakath/.github/actions/gate@3d5ad5b9e04c853dbb0d82446255c9ef9230332a
+      - uses: kattakath/.github/actions/gate@39418bef7087bca062aa4c9faf80eaa9e7b646aa # v1.1.0
         with:
           needs: ${{ toJSON(needs) }}
           expect: >-
@@ -67,7 +67,7 @@ jobs:
     # builds and tests. all-systems-eval first evaluates every output on every declared
     # system, built nowhere (the darwin target included); then each leg builds its own
     # system's checks, the repo-kit drift checks (files:<path>) included.
-    uses: kattakath/.github/.github/workflows/nix-flake-check.yml@b62733e73be3432a47a4450250b013b2c2bb10ab # main
+    uses: kattakath/.github/.github/workflows/nix-flake-check.yml@39418bef7087bca062aa4c9faf80eaa9e7b646aa # v1.1.0
     with:
       all-systems-eval: true
       timeout-minutes: 60
