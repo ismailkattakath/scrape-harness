@@ -1,0 +1,33 @@
+name: update-flake-lock
+
+# Thin caller of the shared kattakath/.github update-flake-lock workflow: a weekly
+# `nix flake update` as a bump PR that its `land` step arms. Dependabot has no Nix ecosystem,
+# so without this flake.lock moves only by hand. The logic, and why it needs the CI App token
+# rather than GITHUB_TOKEN, lives in the reusable.
+#
+# A user-owned repo does not inherit the kattakath org's CI_BOT_CLIENT_ID /
+# CI_BOT_APP_PRIVATE_KEY: set both on the repo. Until the variable is set the job is skipped
+# rather than red every week.
+on:
+  schedule:
+    - cron: "23 4 * * 1" # off the hour: GitHub delays and drops runs at :00
+  workflow_dispatch:
+
+concurrency:
+  group: update-flake-lock
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lockfile:
+    if: ${{ vars.CI_BOT_CLIENT_ID != '' }}
+    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@a902bd23874fac263d47e9dd2f70c96dd945ea61 # v1.2.0
+    with:
+      client-id: ${{ vars.CI_BOT_CLIENT_ID }}
+      # nixpkgs is held back by hand until impit builds on a newer one (flake.nix's nixpkgs
+      # comment); drop it from this list when that pin moves.
+      inputs-exclude: "nixpkgs"
+    secrets:
+      app-private-key: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
