@@ -38,8 +38,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
+      # Fails when a commit in this event's range carries AI attribution (repo-kit's
+      # no-ai-trailer). Here, not in a local hook: squash merges skip every local hook.
+      - uses: ismailkattakath/repo-kit/actions/no-ai-trailer@2c2632e1fd3dd75283568120cfbb94b60dc8eef9 # 2026-12-04
       # `expect` holds a deliberate SECOND copy of the heavy jobs' `if:`. If they drift, gate goes red.
-      - uses: kattakath/.github/actions/gate@39418bef7087bca062aa4c9faf80eaa9e7b646aa # v1.1.0
+      - if: ${{ !cancelled() }}
+        uses: kattakath/.github/actions/gate@39418bef7087bca062aa4c9faf80eaa9e7b646aa # v1.1.0
         with:
           needs: ${{ toJSON(needs) }}
           expect: >-
