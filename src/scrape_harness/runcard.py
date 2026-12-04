@@ -250,6 +250,7 @@ def rows(card: dict) -> list[tuple[str, str]]:
     egress = tb["egress"]
     egress = (
         f"{egress.get('loc')} / {egress.get('colo')}"
+        + (f", ok after {egress['retries']} retry (cold tunnel)" if egress.get("retries") else "")
         if isinstance(egress, dict)
         else (egress or "not checked")
     )

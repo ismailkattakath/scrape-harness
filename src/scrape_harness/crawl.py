@@ -1308,21 +1308,32 @@ def _preflight(job: Run, polite: Politeness, name: str, counts: dict, card_info:
         )
     if plugin_class("drivers", name).network:  # offline backends (fixtures) send nothing, so need no check
         _run_proxy(job)
-        counts["egress_trace"] += 1
         try:
             job.doc["egress"] = egress.preflight()
         except egress.EgressRefused as e:
+            counts["egress_trace"] += e.attempts  # 2 when a cold tunnel was asked twice
             _emit_card(job, card_info, polite, name, "REFUSED (not the home country)")  # line 1 of the log
             runlog.LOG.warning(
                 "egress preflight refused: %s", e, extra={"event": "preflight", "reason": "egress_refused"}
             )
             job.doc["status"] = "stopped"  # resumable once the network is fixed
-            _count(job, counts)  # one trace request, zero to the site
+            _count(job, counts)  # the trace request(s), zero to the site
             job.save()
             raise Stop(EXIT_EGRESS, f"refusing to start: {e}") from e
+        counts["egress_trace"] += 1 + job.doc["egress"].get("retries", 0)
     _emit_card(
         job, card_info, polite, name, job.doc.get("egress") or "n/a (offline backend)"
     )  # line 1 of the log
+    if (job.doc.get("egress") or {}).get("retries"):
+        runlog.LOG.warning(
+            "egress preflight: the first trace failed (%s), ok after 1 retry (cold tunnel)",
+            job.doc["egress"]["first_error"],
+            extra={
+                "event": "preflight",
+                "reason": "egress_retry",
+                "first_error": job.doc["egress"]["first_error"],
+            },
+        )
     if job.doc.get("egress"):
         runlog.LOG.info(
             "egress preflight passed: %s",
