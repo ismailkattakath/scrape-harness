@@ -32,8 +32,8 @@
   },
   "image": "ghcr.io/kattakath/devcontainer:1",
   "name": "scrape-harness",
+  "onCreateCommand": "git -C / config --global --add safe.directory ${containerWorkspaceFolder}",
   "postCreateCommand": "direnv allow ${containerWorkspaceFolder}",
-  "postStartCommand": "git -C / config --global --add safe.directory ${containerWorkspaceFolder}",
   "workspaceFolder": "/workspaces/scrape-harness",
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/scrape-harness,type=bind"
 }
