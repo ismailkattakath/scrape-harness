@@ -19,14 +19,9 @@
   description = "scrape-harness: the generic core of a polite, typed scraping pipeline";
 
   inputs = {
-    # The fleet's repo shape. nixpkgs stays THIS repo's pin for now and the kit follows it (one nixpkgs in
-    # the lock): the kit's pin (619c39f) moves python3 to 3.14, where nix/python-packages.nix's impit build
-    # fails (zstd-sys finds no pkg-config). RETIRE: once it builds there, `nixpkgs.follows = "repo-kit/nixpkgs"`.
-    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
-    repo-kit = {
-      url = "github:ismailkattakath/repo-kit";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
+    # The fleet's repo shape, and its ONE nixpkgs: this repo follows the kit's pin like the other fleet repos.
+    repo-kit.url = "github:ismailkattakath/repo-kit";
+    nixpkgs.follows = "repo-kit/nixpkgs";
     flake-parts.follows = "repo-kit/flake-parts";
     # Kept for consumers that pass `inputs.treefmt-nix.follows`; the formatter is the kit's.
     treefmt-nix.follows = "repo-kit/treefmt-nix";
@@ -259,23 +254,48 @@
           rev,
           pipeline ? null, # a consumer's pipeline.toml in the store: the installed CLI's default
         }:
+        # One makeWrapper argument per list element: nixpkgs' wrapPythonPrograms passes each element as
+        # ONE argument (no word splitting), so "--unset PYTHONPATH" as one string dies in makeWrapper.
         [
           # The installed CLI runs ITS pinned harness, never one from an ambient PYTHONPATH: a dev shell
           # exports its own (measured 2026-11-08: a shell on an older lock made `li` load an older harness,
           # whose pipeline.v1 rejected the repo's own [crawl] section).
-          "--unset PYTHONPATH"
-          "--unset PYTHONHOME"
-          "--set-default PLAYWRIGHT_BROWSERS_PATH ${browsersFor pkgs}"
-          "--set-default PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS true"
-          "--set-default SCRAPE_HARNESS_FILTER_LISTS ${filterListsFor pkgs}" # tracker blocking's pinned lists
-          "--set-default SCRAPE_HARNESS_FILTER_LISTS_PIN ${filterListsRev}"
-          "--suffix PATH : ${sshKeyToolsFor pkgs}/bin" # ssh-keygen for approvals; a system one wins if present
+          "--unset"
+          "PYTHONPATH"
+          "--unset"
+          "PYTHONHOME"
+          "--set-default"
+          "PLAYWRIGHT_BROWSERS_PATH"
+          "${browsersFor pkgs}"
+          "--set-default"
+          "PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS"
+          "true"
+          # tracker blocking's pinned lists
+          "--set-default"
+          "SCRAPE_HARNESS_FILTER_LISTS"
+          "${filterListsFor pkgs}"
+          "--set-default"
+          "SCRAPE_HARNESS_FILTER_LISTS_PIN"
+          filterListsRev
+          # ssh-keygen for approvals; a system one wins if present
+          "--suffix"
+          "PATH"
+          ":"
+          "${sshKeyToolsFor pkgs}/bin"
           # the CLI build's git revision for the run card; a dirty tree says so
-          "--set-default ${consumer.env_prefix}_BUILD_REV ${rev}"
+          "--set-default"
+          "${consumer.env_prefix}_BUILD_REV"
+          rev
           # the plugin at the pinned marketplace rev (packages.plugin): `<cli> claude-md` routes by it
-          "--set-default SCRAPE_HARNESS_PLUGIN ${self.packages.${pkgs.stdenv.hostPlatform.system}.plugin}"
+          "--set-default"
+          "SCRAPE_HARNESS_PLUGIN"
+          "${self.packages.${pkgs.stdenv.hostPlatform.system}.plugin}"
         ]
-        ++ lib.optional (pipeline != null) "--set-default SCRAPE_HARNESS_PIPELINE ${pipeline}";
+        ++ lib.optionals (pipeline != null) [
+          "--set-default"
+          "SCRAPE_HARNESS_PIPELINE"
+          "${pipeline}"
+        ];
 
       # The harness as a Python LIBRARY, for a consumer's dependencies (its CLI is the consumer's).
       pythonFor =

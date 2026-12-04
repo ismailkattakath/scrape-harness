@@ -20,7 +20,9 @@ rec {
   };
 
   # Rust (maturin + pyo3). It vendors apify's forks of rustls/h2/hyper-util/tower-http by git rev;
-  # fetchCargoVendor pins all of them by the one hash below. aws-lc-sys needs cmake.
+  # fetchCargoVendor pins all of them by the one hash below. aws-lc-sys and zstd-sys link nixpkgs' aws-lc
+  # and zstd, found through pkg-config: nixpkgs' cargo setup hook sets AWS_LC_SYS_USE_SYSTEM=1, and this
+  # is its own aws-lc-sys >= 0.42 override (build-support/rust/default-crate-overrides.nix).
   impit = ps.buildPythonPackage rec {
     pname = "impit";
     version = "0.15.1";
@@ -36,10 +38,12 @@ rec {
     nativeBuildInputs = [
       pkgs.rustPlatform.cargoSetupHook
       pkgs.rustPlatform.maturinBuildHook
-      pkgs.cmake
-      pkgs.perl
+      pkgs.pkg-config
     ];
-    dontUseCmakeConfigure = true;
+    buildInputs = [
+      pkgs.aws-lc
+      pkgs.zstd
+    ];
     # Upstream's own flag (the sdist's .cargo/config.toml `build.rustflags`), which the RUSTFLAGS the
     # Nix hooks export would otherwise override: reqwest's http3 feature refuses to compile without it.
     env.RUSTFLAGS = "--cfg reqwest_unstable";
