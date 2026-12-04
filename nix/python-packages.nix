@@ -5,9 +5,6 @@
 #
 # Operator decision 2026-11-07: crawlee WITH impit, impit IN USE (docs/design.md ADR-0003).
 { pkgs, ps }:
-let
-  inherit (pkgs) lib;
-in
 rec {
   proclimits = ps.buildPythonPackage rec {
     pname = "proclimits";
