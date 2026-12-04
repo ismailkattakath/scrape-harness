@@ -51,13 +51,6 @@
     }:
     let
       inherit (nixpkgs) lib;
-      # darwin is the target; aarch64-linux stays eval-clean; x86_64-linux is what hosted CI runners
-      # usually are, so a CI can run `nix flake check` at all.
-      systems = [
-        "aarch64-darwin"
-        "aarch64-linux"
-        "x86_64-linux"
-      ];
 
       # pyproject.toml is the ONE place the version, the CLI entry point and the plug-in entry points
       # are declared; the editable dev package reads them from it instead of restating them.
@@ -305,8 +298,9 @@
 
     in
     flake-parts.lib.mkFlake { inherit inputs; } {
+      # systems: the kit's list (repo-kit lib/systems.nix): darwin is the target, aarch64-linux stays
+      # eval-clean, x86_64-linux is what hosted CI runners usually are.
       imports = [ repo-kit.flakeModules.default ];
-      inherit systems;
 
       repoKit = {
         name = "scrape-harness";
