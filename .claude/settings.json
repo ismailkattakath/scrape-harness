@@ -35,5 +35,10 @@
   },
   "enabledPlugins": {
     "scrape-harness@kattakath": true
+  },
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
   }
 }

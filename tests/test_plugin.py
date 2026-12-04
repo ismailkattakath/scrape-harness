@@ -188,6 +188,12 @@ def test_no_generated_rule_is_an_inert_write_rule():
     assert {f"Edit(**/*{e})" for e in claude_settings.DATA_EXT} <= set(deny)
 
 
+def test_settings_turn_off_ai_attribution():
+    """Claude Code adds a Co-Authored-By trailer, a PR footer and a Claude-Session link by default;
+    the rendered settings (here and in every consumer) hide all three (fleet audit A1)."""
+    assert claude_settings.render()["attribution"] == {"commit": "", "pr": "", "sessionUrl": False}
+
+
 def test_the_monitor_runs_the_watch_gate():
     """monitors/monitors.json (experimental): strict keys name/command/description/when."""
     (mon,) = json.loads((PLUGIN / "monitors" / "monitors.json").read_text())
