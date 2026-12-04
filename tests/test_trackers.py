@@ -3,12 +3,18 @@ browser.block()'s one Fetch.requestPaused handler, third-party requests only.
 
 The real-browser tests drive the pinned Chromium against a LOCAL server: `--host-resolver-rules` maps
 every hostname to 127.0.0.1, so a tracker host's request reaches THIS server (nothing leaves the machine)
-and the server's (host, path) log is the independent instrument for what was sent."""
+and the server's (host, path) log is the independent instrument for what was sent.
+
+The server speaks HTTPS only. Chromium's built-in HSTS preload list covers player.vimeo.com,
+www.google-analytics.com and stats.g.doubleclick.net: a plain-http URL to them is rewritten to https
+before it is sent (an internal 307, `Non-Authoritative-Reason: HSTS`; measured on Chromium 156, which
+Playwright 1.64.1 pins). A plain-http server would never see them, so every fixture URL is https."""
 
 import asyncio
 import collections
 import http.server
 import re
+import ssl
 import threading
 from pathlib import Path
 
@@ -151,8 +157,19 @@ def test_perturbation_the_census_sees_an_unknown_modifier(monkeypatch, tmp_path)
 # ── in the browser: the one Fetch handler ──────────────────────────────────────────────────────────
 
 
+@pytest.fixture(scope="module")
+def tls() -> ssl.SSLContext:
+    """The local server's TLS context. trustme makes the certificate at run time, so no private key is
+    ever committed; the browser context ignores HTTPS errors."""
+    import trustme
+
+    ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    trustme.CA().issue_cert(f"*.{SITE}").configure_cert(ctx)
+    return ctx
+
+
 @pytest.fixture
-def server():
+def server(tls):
     hits: collections.Counter = collections.Counter()
 
     class Handler(http.server.BaseHTTPRequestHandler):
@@ -183,6 +200,15 @@ def server():
         # listen backlog (5) drops some (measured: one tracker request lost in the nix build's run)
         request_queue_size = 128
 
+        def finish_request(self, request, client_address):
+            # the TLS handshake runs here, in the connection's own thread: wrapping the listening socket
+            # would run it inside accept(), where one stalled connection holds up every other one
+            try:
+                request = tls.wrap_socket(request, server_side=True)
+            except (ssl.SSLError, OSError):
+                return
+            super().finish_request(request, client_address)
+
     srv = Server(("127.0.0.1", 0), Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield srv.server_port, hits
@@ -192,15 +218,15 @@ def server():
 PAGE = """<!doctype html><html><head><title>Widgets | Example</title>
 <script src="/t/app.js"></script>
 <script src="/_lib/ga.js"></script>
-<link rel="stylesheet" href="http://fonts.googleapis.com:{P}/css?family=X">
-<script src="http://www.googletagmanager.com:{P}/gtm.js?id=GTM-ABC123"></script>
-<script src="http://www.google-analytics.com:{P}/analytics.js"></script>
-<script src="http://securepubads.g.doubleclick.net:{P}/tag/js/gpt.js"></script>
-<script src="http://mc.yandex.ru:{P}/metrika/tag.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com:{P}/css?family=X">
+<script src="https://www.googletagmanager.com:{P}/gtm.js?id=GTM-ABC123"></script>
+<script src="https://www.google-analytics.com:{P}/analytics.js"></script>
+<script src="https://securepubads.g.doubleclick.net:{P}/tag/js/gpt.js"></script>
+<script src="https://mc.yandex.ru:{P}/metrika/tag.js"></script>
 </head><body><h1>Widgets</h1>
-<img src="http://mc.yandex.com:{P}/watch/12345" width="1" height="1">
-<iframe src="http://player.vimeo.com:{P}/video/76979871"></iframe>
-<script>fetch("http://stats.g.doubleclick.net:{P}/g/collect?v=2").catch(() => 0)</script>
+<img src="https://mc.yandex.com:{P}/watch/12345" width="1" height="1">
+<iframe src="https://player.vimeo.com:{P}/video/76979871"></iframe>
+<script>fetch("https://stats.g.doubleclick.net:{P}/g/collect?v=2").catch(() => 0)</script>
 </body></html>"""
 TRACKER_HITS = {
     ("www.googletagmanager.com", "/gtm.js?id=GTM-ABC123"),
@@ -226,14 +252,16 @@ async def load(port: int, tmp_path: Path, with_trackers: bool, loads: int = 1):
     opts = browser.launch_options()
     opts["args"] = [*opts["args"], "--host-resolver-rules=MAP * 127.0.0.1"]  # every host is THIS server
     async with async_playwright() as p:
-        ctx = await p.chromium.launch_persistent_context(str(tmp_path / "profile"), headless=True, **opts)
+        ctx = await p.chromium.launch_persistent_context(
+            str(tmp_path / "profile"), headless=True, ignore_https_errors=True, **opts
+        )
         page = ctx.pages[0] if ctx.pages else await ctx.new_page()
         page.on("request", request_listener(counts, SITE, page.main_frame))
         await browser.block(
             page, (), trackers_site=SITE if with_trackers else None, on_tracker=tracker_counter(counts)
         )
         for _ in range(loads):
-            await page.goto(f"http://www.{SITE}:{port}/t/page.html", wait_until="load")
+            await page.goto(f"https://www.{SITE}:{port}/t/page.html", wait_until="load")
             await page.wait_for_timeout(800)
         await ctx.close()
     return counts
