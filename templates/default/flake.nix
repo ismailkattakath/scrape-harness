@@ -34,7 +34,7 @@
       ];
       forAll = f: lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
       pyproject = lib.importTOML ./pyproject.toml;
-      consumer = (lib.importTOML ./pipeline.toml).consumer;
+      inherit ((lib.importTOML ./pipeline.toml)) consumer;
       plugin = pkgs: scrape-harness.packages.${pkgs.stdenv.hostPlatform.system}.plugin;
       pyDepsFor = pkgs: ps: [ (harness.python pkgs ps) ] ++ harness.pyDeps pkgs ps;
       src = lib.fileset.toSource {

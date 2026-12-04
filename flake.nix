@@ -65,7 +65,7 @@
       pyproject = lib.importTOML ./pyproject.toml;
       # pipeline.toml [consumer] is the ONE place the CLI name, env names and state folder are
       # declared; the package, the env catalogue and the shell read them from it.
-      consumer = (lib.importTOML ./pipeline.toml).consumer;
+      inherit ((lib.importTOML ./pipeline.toml)) consumer;
       scripts = {
         ${consumer.cli} = pyproject.project.scripts.scrape-harness;
       };
@@ -317,6 +317,9 @@
           holder = "Ismail Kattakath";
         };
         envrc.enable = false; # the hand-written .envrc chain (see the header)
+        # .github/dependabot.yml from the kit's one generator (weekly, one group, 7-day cooldown);
+        # the `ci` prefix is the hand-written file's, kept.
+        dependabot.githubActions.settings.commit-message.prefix = "ci";
       };
 
       perSystem =
