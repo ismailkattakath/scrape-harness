@@ -58,7 +58,6 @@
         "aarch64-linux"
         "x86_64-linux"
       ];
-      forAll = f: lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
 
       # pyproject.toml is the ONE place the version, the CLI entry point and the plug-in entry points
       # are declared; the editable dev package reads them from it instead of restating them.
@@ -341,38 +340,8 @@
           };
           # nixfmt + ruff format; `nix fmt` and checks.treefmt read the same file.
           treefmt = import ./treefmt.nix;
-          # the name CONTRIBUTING.md and docs/reference/flake-outputs.md use for the formatting gate
-          checks.formatting = config.checks.treefmt;
-        };
-
-      flake = {
-        # For a CONSUMER flake (e.g. templates/default): the harness as a Python library, its dependency
-        # set, the pinned browser, the CLI wrapper's environment, and the consumer tools (env-doctor,
-        # leak-gate, ship) built from the consumer's own pipeline.toml [consumer] table.
-        lib = {
-          cliSmoke = cliSmokeFor;
-          pyDeps = pyDepsFor;
-          python = pythonFor;
-          browsers = browsersFor;
-          filterLists = filterListsFor; # the pinned EasyList + EasyPrivacy (a consumer's tests set the env from it)
-          wrapperArgs = wrapperArgsFor;
-          sshKeyTools = sshKeyToolsFor;
-          # args: { pkgs, consumer, extraCatalogue ? { }, plugin ? "./plugin", shipLocalChecks ? [ ], public ? false,
-          #   cliPackage ? null, cliSpecDoc ? null, pipeline ? null } (see nix/consumer.nix). Returns packages
-          #   (env-doctor, leak-gate, public-gate, ship), `apps` and `checks` attrsets to merge.
-          consumerTools = args: import ./nix/consumer.nix ({ inherit lib; } // args);
-        };
-
-        # `nix flake init -t <scrape-harness>#default`: a consumer skeleton (flake via lib, a pipeline.toml whose
-        # FILL-ME values refuse to load, a Source stub, its schemas, tests, the shared CI include).
-        templates.default = {
-          path = ./templates/default;
-          description = "a scrape-harness consumer: fill every FILL-ME in pipeline.toml, then `<cli> claude-settings --write`";
-        };
-
-        packages = forAll (
-          pkgs:
-          {
+          # The harness's own outputs, per system (fleet audit NIX-16: no private forAll beside perSystem).
+          packages = {
             default = li pkgs;
 
             inherit (consumerTools pkgs)
@@ -402,611 +371,637 @@
           }
           # the env-loading app wrappers (<cli>, preflight, cli-spec): packages too, so checks build (and
           # shellcheck) them
-          // (consumerTools pkgs).appPackages
-        );
+          // (consumerTools pkgs).appPackages;
 
-        apps = forAll (
-          pkgs:
-          lib.genAttrs [ "env-doctor" "leak-gate" "public-gate" "ship" "bench" ] (n: {
-            type = "app";
-            program = lib.getExe self.packages.${pkgs.stdenv.hostPlatform.system}.${n};
-            meta.description = "scrape-harness ${n}";
-          })
-          // {
-            default = {
+          apps =
+            lib.genAttrs [ "env-doctor" "leak-gate" "public-gate" "ship" "bench" ] (n: {
               type = "app";
-              program = lib.getExe self.packages.${pkgs.stdenv.hostPlatform.system}.default;
-              meta.description = "the ${consumer.cli} CLI";
-            };
-          }
-          # `nix run .#examplesite -- ...`, .#preflight, .#cli-spec: the CLI with the checkout's env loaded
-          // (consumerTools pkgs).apps
-        );
+              program = lib.getExe self.packages.${pkgs.stdenv.hostPlatform.system}.${n};
+              meta.description = "scrape-harness ${n}";
+            })
+            // {
+              default = {
+                type = "app";
+                program = lib.getExe self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+                meta.description = "the ${consumer.cli} CLI";
+              };
+            }
+            # `nix run .#examplesite -- ...`, .#preflight, .#cli-spec: the CLI with the checkout's env loaded
+            // (consumerTools pkgs).apps;
 
-        checks = forAll (
-          pkgs:
-          let
-            system = pkgs.stdenv.hostPlatform.system;
-          in
-          self.packages.${system}
-          // (consumerTools pkgs).checks # cli-spec-drift
-          // {
-            cli-smoke = cliSmokeFor {
-              inherit pkgs consumer;
-              package = self.packages.${system}.default;
-              commands = [
-                "crawl-lists"
-                "fetch-ads"
-                "ab"
-              ];
-              pipeline = "${self}/pipeline.toml";
-            };
-
-            # GOES RED WHEN: a stage the PACKAGED CLI starts as a child process cannot import the harness.
-            # `<cli> run` and `<cli> refresh` run each stage as `<python> -m scrape_harness.cli <stage>`; the
-            # Nix wrapper adds its site paths inside the console script only, so a child of the bare
-            # interpreter did not have them (2026-12-03: a refresh's every step died at import; a --dry-run
-            # never starts a step, so nothing caught it). One REAL offline stage (reparse) through the built
-            # CLI, with the cli-smoke's hostile PYTHONPATH, so the child must get the PINNED paths.
-            child-step =
-              let
-                cli = "${self.packages.${system}.default}/bin/${consumer.cli}";
-              in
-              pkgs.runCommandLocal "child-step" { } ''
-                export SCRAPE_HARNESS_PIPELINE=${self}/pipeline.toml
-                mkdir -p hostile/scrape_harness data state
-                echo 'raise ImportError("an ambient PYTHONPATH shadowed the pinned scrape_harness")' > hostile/scrape_harness/__init__.py
-                export HOME="$PWD" PYTHONPATH="$PWD/hostile" ${consumer.data_env}="$PWD/data" ${consumer.state_env}="$PWD/state"
-                rc=0; ${cli} run -s reparse > out 2>&1 || rc=$?
-                cat out
-                [ "$rc" = 0 ] || { echo "child-step: \`${consumer.cli} run -s reparse\` exited $rc" >&2; exit 1; }
-                grep -q '"reparsed"' out || { echo "child-step: the reparse child printed no result" >&2; exit 1; }
-                if grep -q 'No module named\|shadowed the pinned' out; then echo "child-step: the child imported the wrong harness" >&2; exit 1; fi
-                touch "$out"
-              '';
-
-            # GOES RED WHEN: `nix run .#bench` cannot produce a valid bench.v1 offline (it runs here, in the
-            # sandbox, with no network), or its counts stop adding up: round 1 GETs 2 list + 3 ad pages, round
-            # 2 revisits exactly the one card the bench changed. Its output is kept as the check's result.
-            bench =
-              pkgs.runCommandLocal "bench"
-                {
-                  nativeBuildInputs = [
-                    self.packages.${system}.bench
-                    pkgs.python3
-                  ];
-                }
-                ''
-                  export HOME="$TMPDIR"
-                  scrape-harness-bench > "$out"
-                  python3 -I - "$out" <<'EOF'
-                  import json, sys
-                  d = json.load(open(sys.argv[1]))
-                  r1, r2 = d["rounds"]
-                  assert (r1["pages"], r1["requests"], r2["revisit"]) == (5, 7, 1), d["rounds"]
-                  # every page GET is sized (a list page's ?page=N included): no round may count 0 bytes
-                  assert all(r["bytes"] > 0 and r["bytes"] >= 300 * r["pages"] for r in d["rounds"]), d["rounds"]
-                  assert d["change_rate"] == round(r2["revisit"] / r2["sighted"], 4) and d["peak_rss_bytes"] > 0, d
-                  EOF
-                '';
-
-            # GOES RED WHEN: this PUBLIC repo names a private consumer again (its repo, its CLI, its old name),
-            # anywhere in the tracked tree (`self`: what a push publishes). Containment, 2026-12-03: the
-            # harness points only at its own synthetic example (examples/, example.invalid). The pattern is
-            # assembled from pieces so this file does not match itself; the planted-violation half proves
-            # the grep can fail. Commit messages and history are out of its scope.
-            # Also (docs/decisions/SH-0001): no adult-domain vocabulary in examples, fixtures or docs: a small
-            # word-bounded denylist over the text files of the tree (-I: random bytes can spell a short word).
-            no-consumer-names =
-              let
-                pat = lib.concatStringsSep "|" [
-                  ("listing" + "[-_ ]?lens")
-                  ("l" + "lens")
-                  ("listing" + "[-_ ]?insights")
+          checks =
+            let
+              system = pkgs.stdenv.hostPlatform.system;
+            in
+            self.packages.${system}
+            // (consumerTools pkgs).checks # cli-spec-drift
+            // {
+              cli-smoke = cliSmokeFor {
+                inherit pkgs consumer;
+                package = self.packages.${system}.default;
+                commands = [
+                  "crawl-lists"
+                  "fetch-ads"
+                  "ab"
                 ];
-                vocab =
-                  "\\b("
-                  + lib.concatStringsSep "|" [
-                    ("esc" + "orts?")
-                    ("x" + "xx")
-                    ("ns" + "fw")
-                    ("ero" + "tic")
-                    ("por" + "n")
-                    ("only" + "fans")
-                    ("sex" + "[ -]?work(ers?)?")
-                    ("hoo" + "kers?")
-                    ("feti" + "sh")
-                    ("cam" + "girls?")
-                  ]
-                  + ")\\b";
-              in
-              pkgs.runCommandLocal "no-consumer-names" { nativeBuildInputs = [ pkgs.gnugrep ]; } ''
-                if grep -rniE ${lib.escapeShellArg pat} ${self} > hits; then
-                  echo "no-consumer-names: a private consumer is named in this public repo (file:line):" >&2
-                  cut -d: -f1-2 hits | sed 's|${self}/||' >&2
-                  exit 1
-                fi
-                if grep -rniIE ${lib.escapeShellArg vocab} ${self} > hits; then
-                  echo "no-consumer-names: adult-domain vocabulary in this repo (file:line; SH-0001):" >&2
-                  cut -d: -f1-2 hits | sed 's|${self}/||' >&2
-                  exit 1
-                fi
-                mkdir planted; printf 'see %s\n' "listing""-lens" > planted/x
-                grep -rqiE ${lib.escapeShellArg pat} planted || { echo "no-consumer-names: a planted name was not found" >&2; exit 1; }
-                printf 'a %s fixture\n' "N""SFW" > planted/y
-                grep -rqiIE ${lib.escapeShellArg vocab} planted/y || { echo "no-consumer-names: a planted word was not found" >&2; exit 1; }
-                touch "$out"
-              '';
-
-            # GOES RED WHEN: the template's record schemas drift from the example consumer's (one source).
-            template-schemas = pkgs.runCommandLocal "template-schemas" { } ''
-              for s in observation listing; do
-                cmp ${./examples/example_site/schemas}/$s.v1.schema.json ${./templates/default/schemas}/$s.v1.schema.json
-              done
-              touch "$out"
-            '';
-
-            # GOES RED WHEN: the UNFILLED template loads: its FILL-ME values must refuse, naming each hole.
-            template-unfilled-refuses =
-              pkgs.runCommandLocal "template-unfilled-refuses"
-                { nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ (pythonFor pkgs ps) ])) ]; }
-                ''
-                  export HOME="$TMPDIR" SCRAPE_HARNESS_PIPELINE=${./templates/default/pipeline.toml}
-                  if python -m scrape_harness.cli plugins >out 2>err; then echo "the unfilled template loaded" >&2; exit 1; fi
-                  # one test per line: `set -e` ignores every command of an && list but the last
-                  for want in "still the starter template" "consumer.cli," "consumer.approval_key_fingerprint" "site_hosts[0]"; do
-                    grep -qF "$want" err || { echo "the refusal does not name: $want" >&2; cat err >&2; exit 1; }
-                  done
-                  touch "$out"
-                '';
-
-            # GOES RED WHEN: the template flake names a lib function, a consumerTools argument or a
-            # consumerTools output that the harness does not have (e.g. a renamed appPackages). Read from the
-            # template's text at eval time. It does not evaluate the outputs: those read the FILLED pipeline.toml
-            # (data_env = state_env = "FILL-ME" otherwise), so that needs import-from-derivation (not attempted).
-            # A typo inside a merge expression is still caught only by a real consumer's `nix flake check`.
-            template-wiring =
-              let
-                text = builtins.readFile ./templates/default/flake.nix;
-                foundIn = s: re: lib.unique (map lib.last (builtins.filter builtins.isList (builtins.split re s)));
-                found = foundIn text;
-                words = s: builtins.filter (w: w != "") (lib.splitString " " s);
-                outputs =
-                  found "\\(tools pkgs\\)\\.([A-Za-z0-9_-]+)"
-                  ++ lib.concatMap words (found "inherit \\(tools pkgs\\) ([^;]+);");
-                libFns = found "[^-A-Za-z]harness\\.([A-Za-z]+)";
-                # the consumerTools call's argument names, its commented-out suggestions (cliSpecDoc) included
-                call = lib.head (
-                  lib.splitString "\n        };" (lib.last (lib.splitString "harness.consumerTools {" text))
-                );
-                args = lib.unique (
-                  lib.concatMap words (foundIn call "inherit ([^;(]+);") ++ foundIn call "\n *(# )?([A-Za-z]+) = "
-                );
-                tools = consumerTools pkgs;
-                missing =
-                  map (n: "consumerTools output ${n}") (builtins.filter (n: !(tools ? ${n})) outputs)
-                  ++ map (n: "lib.${n}") (builtins.filter (n: !(self.lib ? ${n})) libFns)
-                  ++ map (n: "consumerTools argument ${n}") (
-                    builtins.filter (n: !(lib.functionArgs (import ./nix/consumer.nix) ? ${n})) args
-                  );
-              in
-              assert outputs != [ ] && libFns != [ ];
-              pkgs.runCommandLocal "template-wiring" { } ''
-                ${lib.concatMapStrings (
-                  m:
-                  "echo ${lib.escapeShellArg "template-wiring: the template uses ${m}, which the harness lacks"} >&2\n"
-                ) missing}
-                ${if missing == [ ] then "touch $out" else "exit 1"}
-              '';
-
-            # GOES RED WHEN: the template, filled with synthetic values, does not build and pass its own tests
-            # (pipeline loads, source declared, generated settings current), the way a new consumer would.
-            template-instantiated =
-              let
-                ps = pkgs.python3Packages;
-                harnessPy = pkgs.python3.withPackages (p: [ (pythonFor pkgs p) ]);
-                filled = pkgs.runCommandLocal "template-filled" { nativeBuildInputs = [ harnessPy ]; } ''
-                  cp -r ${./templates/default} "$out"; chmod -R u+w "$out"; cd "$out"
-                  sed -i \
-                    -e 's/^cli = "FILL-ME"/cli = "tplsite"/' -e 's/^env_prefix = "FILL-ME"/env_prefix = "TPL"/' \
-                    -e 's/^data_env = "FILL-ME"/data_env = "TPL_DATA"/' -e 's/^state_env = "FILL-ME"/state_env = "TPL_STATE"/' \
-                    -e 's/^state_dirname = "FILL-ME"/state_dirname = "tplsite"/' \
-                    -e 's/^default_site = "FILL-ME"/default_site = "template.invalid"/' \
-                    -e 's/^default_region = "FILL-ME"/default_region = "region-one"/' \
-                    -e 's/^approval_key_fingerprint = "FILL-ME"/approval_key_fingerprint = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"/' \
-                    -e 's/^site_hosts = \["FILL-ME"\]/site_hosts = ["template.invalid"]/' \
-                    -e 's/^FILL-ME = "site_source.source:Site"/"template.invalid" = "site_source.source:Site"/' pipeline.toml
-                  sed -i 's/    site = "FILL-ME"/    site = "template.invalid"/' src/site_source/source.py
-                  sed -i 's/^FILL-ME = "scrape_harness.cli:main"/tplsite = "scrape_harness.cli:main"/' pyproject.toml
-                  if grep -rnE '"FILL-ME"|^FILL-ME ' pipeline.toml src pyproject.toml; then echo "FILL-ME left after filling" >&2; exit 1; fi
-                  HOME="$TMPDIR" SCRAPE_HARNESS_PIPELINE="$out/pipeline.toml" python -m scrape_harness.cli claude-settings --write
-                  # the template's CLAUDE.md ships the route markers: --write fills them, --check then agrees
-                  for mode in --write --check; do
-                    HOME="$TMPDIR" SCRAPE_HARNESS_PIPELINE="$out/pipeline.toml" python -m scrape_harness.cli claude-md "$mode" \
-                      --file "$out/CLAUDE.md" --plugin ${self.packages.${system}.plugin}
-                  done
-                  grep -q 'skill `scrape-harness:' "$out/CLAUDE.md" || { echo "the template's route block is empty" >&2; exit 1; }
-                '';
-              in
-              ps.buildPythonPackage {
-                pname = "template-instantiated";
-                version = "0";
-                pyproject = true;
-                src = filled;
-                build-system = [ ps.hatchling ];
-                dependencies = [ (pythonFor pkgs ps) ];
-                nativeCheckInputs = [ ps.pytestCheckHook ];
-                preCheck = "export HOME=$TMPDIR";
+                pipeline = "${self}/pipeline.toml";
               };
 
-            # GOES RED WHEN: a failing shipLocalChecks command does not refuse the push (exit 3),
-            # a later command still runs after it, a passing list fails, the check is not printed, or an
-            # empty list prints anything (other consumers must be unchanged).
-            ship-local-checks =
-              let
-                tools =
-                  cs:
-                  (self.lib.consumerTools {
-                    inherit pkgs consumer;
-                    shipLocalChecks = cs;
-                  }).ship-local-checks;
-                pass = tools [
-                  "true"
-                  "echo marker-ok"
-                ];
-                fail = tools [
-                  "true"
-                  "exit 7"
-                  "touch should-not-run"
-                ];
-                none = tools [ ];
-              in
-              pkgs.runCommandLocal "ship-local-checks" { } ''
-                cd "$TMPDIR"
-                got="$(${pass}/bin/ship-local-checks)" || { echo "a passing list failed" >&2; exit 1; }
-                printf '%s\n' "$got" | grep -qx '== local check: echo marker-ok' || { echo "not printed: $got" >&2; exit 1; }
-                printf '%s\n' "$got" | grep -qx 'marker-ok' || { echo "the command did not run" >&2; exit 1; }
-                rc=0; ${fail}/bin/ship-local-checks >log 2>err || rc=$?
-                [ "$rc" = 3 ] || { echo "a failing check exited $rc, not 3" >&2; exit 1; }
-                grep -q 'refused, a local check failed (exit 7): exit 7' err || { cat err >&2; exit 1; }
-                [ ! -e should-not-run ] || { echo "a check after the failure still ran" >&2; exit 1; }
-                [ -z "$(${none}/bin/ship-local-checks)" ] || { echo "an empty list printed output" >&2; exit 1; }
+              # GOES RED WHEN: a stage the PACKAGED CLI starts as a child process cannot import the harness.
+              # `<cli> run` and `<cli> refresh` run each stage as `<python> -m scrape_harness.cli <stage>`; the
+              # Nix wrapper adds its site paths inside the console script only, so a child of the bare
+              # interpreter did not have them (2026-12-03: a refresh's every step died at import; a --dry-run
+              # never starts a step, so nothing caught it). One REAL offline stage (reparse) through the built
+              # CLI, with the cli-smoke's hostile PYTHONPATH, so the child must get the PINNED paths.
+              child-step =
+                let
+                  cli = "${self.packages.${system}.default}/bin/${consumer.cli}";
+                in
+                pkgs.runCommandLocal "child-step" { } ''
+                  export SCRAPE_HARNESS_PIPELINE=${self}/pipeline.toml
+                  mkdir -p hostile/scrape_harness data state
+                  echo 'raise ImportError("an ambient PYTHONPATH shadowed the pinned scrape_harness")' > hostile/scrape_harness/__init__.py
+                  export HOME="$PWD" PYTHONPATH="$PWD/hostile" ${consumer.data_env}="$PWD/data" ${consumer.state_env}="$PWD/state"
+                  rc=0; ${cli} run -s reparse > out 2>&1 || rc=$?
+                  cat out
+                  [ "$rc" = 0 ] || { echo "child-step: \`${consumer.cli} run -s reparse\` exited $rc" >&2; exit 1; }
+                  grep -q '"reparsed"' out || { echo "child-step: the reparse child printed no result" >&2; exit 1; }
+                  if grep -q 'No module named\|shadowed the pinned' out; then echo "child-step: the child imported the wrong harness" >&2; exit 1; fi
+                  touch "$out"
+                '';
+
+              # GOES RED WHEN: `nix run .#bench` cannot produce a valid bench.v1 offline (it runs here, in the
+              # sandbox, with no network), or its counts stop adding up: round 1 GETs 2 list + 3 ad pages, round
+              # 2 revisits exactly the one card the bench changed. Its output is kept as the check's result.
+              bench =
+                pkgs.runCommandLocal "bench"
+                  {
+                    nativeBuildInputs = [
+                      self.packages.${system}.bench
+                      pkgs.python3
+                    ];
+                  }
+                  ''
+                    export HOME="$TMPDIR"
+                    scrape-harness-bench > "$out"
+                    python3 -I - "$out" <<'EOF'
+                    import json, sys
+                    d = json.load(open(sys.argv[1]))
+                    r1, r2 = d["rounds"]
+                    assert (r1["pages"], r1["requests"], r2["revisit"]) == (5, 7, 1), d["rounds"]
+                    # every page GET is sized (a list page's ?page=N included): no round may count 0 bytes
+                    assert all(r["bytes"] > 0 and r["bytes"] >= 300 * r["pages"] for r in d["rounds"]), d["rounds"]
+                    assert d["change_rate"] == round(r2["revisit"] / r2["sighted"], 4) and d["peak_rss_bytes"] > 0, d
+                    EOF
+                  '';
+
+              # GOES RED WHEN: this PUBLIC repo names a private consumer again (its repo, its CLI, its old name),
+              # anywhere in the tracked tree (`self`: what a push publishes). Containment, 2026-12-03: the
+              # harness points only at its own synthetic example (examples/, example.invalid). The pattern is
+              # assembled from pieces so this file does not match itself; the planted-violation half proves
+              # the grep can fail. Commit messages and history are out of its scope.
+              # Also (docs/decisions/SH-0001): no adult-domain vocabulary in examples, fixtures or docs: a small
+              # word-bounded denylist over the text files of the tree (-I: random bytes can spell a short word).
+              no-consumer-names =
+                let
+                  pat = lib.concatStringsSep "|" [
+                    ("listing" + "[-_ ]?lens")
+                    ("l" + "lens")
+                    ("listing" + "[-_ ]?insights")
+                  ];
+                  vocab =
+                    "\\b("
+                    + lib.concatStringsSep "|" [
+                      ("esc" + "orts?")
+                      ("x" + "xx")
+                      ("ns" + "fw")
+                      ("ero" + "tic")
+                      ("por" + "n")
+                      ("only" + "fans")
+                      ("sex" + "[ -]?work(ers?)?")
+                      ("hoo" + "kers?")
+                      ("feti" + "sh")
+                      ("cam" + "girls?")
+                    ]
+                    + ")\\b";
+                in
+                pkgs.runCommandLocal "no-consumer-names" { nativeBuildInputs = [ pkgs.gnugrep ]; } ''
+                  if grep -rniE ${lib.escapeShellArg pat} ${self} > hits; then
+                    echo "no-consumer-names: a private consumer is named in this public repo (file:line):" >&2
+                    cut -d: -f1-2 hits | sed 's|${self}/||' >&2
+                    exit 1
+                  fi
+                  if grep -rniIE ${lib.escapeShellArg vocab} ${self} > hits; then
+                    echo "no-consumer-names: adult-domain vocabulary in this repo (file:line; SH-0001):" >&2
+                    cut -d: -f1-2 hits | sed 's|${self}/||' >&2
+                    exit 1
+                  fi
+                  mkdir planted; printf 'see %s\n' "listing""-lens" > planted/x
+                  grep -rqiE ${lib.escapeShellArg pat} planted || { echo "no-consumer-names: a planted name was not found" >&2; exit 1; }
+                  printf 'a %s fixture\n' "N""SFW" > planted/y
+                  grep -rqiIE ${lib.escapeShellArg vocab} planted/y || { echo "no-consumer-names: a planted word was not found" >&2; exit 1; }
+                  touch "$out"
+                '';
+
+              # GOES RED WHEN: the template's record schemas drift from the example consumer's (one source).
+              template-schemas = pkgs.runCommandLocal "template-schemas" { } ''
+                for s in observation listing; do
+                  cmp ${./examples/example_site/schemas}/$s.v1.schema.json ${./templates/default/schemas}/$s.v1.schema.json
+                done
                 touch "$out"
               '';
 
-            # GOES RED WHEN: `nix run .#<cli>` (and .#preflight, .#cli-spec) loads the env other than declared:
-            # the files of the .envrc chain only (.env, .env.local, .envrc.local; never .env.development.local),
-            # a name .envrc.local sets or changes beats an ambient export, a dotenv name is set only when unset,
-            # .envrc.local is evaluated after the dotenv files, root = the git toplevel (PRJ_ROOT) with the cwd and
-            # argv unchanged; or it loads a checkout whose .envrc direnv does not allow (unallowed, edited since,
-            # or absent), runs outside a git checkout of THIS consumer, runs after an .envrc.local that exited,
-            # or prints a value. A stub CLI records what it got; synthetic values only.
-            consumer-apps =
-              let
-                stub = pkgs.writeShellScriptBin consumer.cli ''
+              # GOES RED WHEN: the UNFILLED template loads: its FILL-ME values must refuse, naming each hole.
+              template-unfilled-refuses =
+                pkgs.runCommandLocal "template-unfilled-refuses"
+                  { nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ (pythonFor pkgs ps) ])) ]; }
+                  ''
+                    export HOME="$TMPDIR" SCRAPE_HARNESS_PIPELINE=${./templates/default/pipeline.toml}
+                    if python -m scrape_harness.cli plugins >out 2>err; then echo "the unfilled template loaded" >&2; exit 1; fi
+                    # one test per line: `set -e` ignores every command of an && list but the last
+                    for want in "still the starter template" "consumer.cli," "consumer.approval_key_fingerprint" "site_hosts[0]"; do
+                      grep -qF "$want" err || { echo "the refusal does not name: $want" >&2; cat err >&2; exit 1; }
+                    done
+                    touch "$out"
+                  '';
+
+              # GOES RED WHEN: the template flake names a lib function, a consumerTools argument or a
+              # consumerTools output that the harness does not have (e.g. a renamed appPackages). Read from the
+              # template's text at eval time. It does not evaluate the outputs: those read the FILLED pipeline.toml
+              # (data_env = state_env = "FILL-ME" otherwise), so that needs import-from-derivation (not attempted).
+              # A typo inside a merge expression is still caught only by a real consumer's `nix flake check`.
+              template-wiring =
+                let
+                  text = builtins.readFile ./templates/default/flake.nix;
+                  foundIn = s: re: lib.unique (map lib.last (builtins.filter builtins.isList (builtins.split re s)));
+                  found = foundIn text;
+                  words = s: builtins.filter (w: w != "") (lib.splitString " " s);
+                  outputs =
+                    found "\\(tools pkgs\\)\\.([A-Za-z0-9_-]+)"
+                    ++ lib.concatMap words (found "inherit \\(tools pkgs\\) ([^;]+);");
+                  libFns = found "[^-A-Za-z]harness\\.([A-Za-z]+)";
+                  # the consumerTools call's argument names, its commented-out suggestions (cliSpecDoc) included
+                  call = lib.head (
+                    lib.splitString "\n        };" (lib.last (lib.splitString "harness.consumerTools {" text))
+                  );
+                  args = lib.unique (
+                    lib.concatMap words (foundIn call "inherit ([^;(]+);") ++ foundIn call "\n *(# )?([A-Za-z]+) = "
+                  );
+                  tools = consumerTools pkgs;
+                  missing =
+                    map (n: "consumerTools output ${n}") (builtins.filter (n: !(tools ? ${n})) outputs)
+                    ++ map (n: "lib.${n}") (builtins.filter (n: !(self.lib ? ${n})) libFns)
+                    ++ map (n: "consumerTools argument ${n}") (
+                      builtins.filter (n: !(lib.functionArgs (import ./nix/consumer.nix) ? ${n})) args
+                    );
+                in
+                assert outputs != [ ] && libFns != [ ];
+                pkgs.runCommandLocal "template-wiring" { } ''
+                  ${lib.concatMapStrings (
+                    m:
+                    "echo ${lib.escapeShellArg "template-wiring: the template uses ${m}, which the harness lacks"} >&2\n"
+                  ) missing}
+                  ${if missing == [ ] then "touch $out" else "exit 1"}
+                '';
+
+              # GOES RED WHEN: the template, filled with synthetic values, does not build and pass its own tests
+              # (pipeline loads, source declared, generated settings current), the way a new consumer would.
+              template-instantiated =
+                let
+                  ps = pkgs.python3Packages;
+                  harnessPy = pkgs.python3.withPackages (p: [ (pythonFor pkgs p) ]);
+                  filled = pkgs.runCommandLocal "template-filled" { nativeBuildInputs = [ harnessPy ]; } ''
+                    cp -r ${./templates/default} "$out"; chmod -R u+w "$out"; cd "$out"
+                    sed -i \
+                      -e 's/^cli = "FILL-ME"/cli = "tplsite"/' -e 's/^env_prefix = "FILL-ME"/env_prefix = "TPL"/' \
+                      -e 's/^data_env = "FILL-ME"/data_env = "TPL_DATA"/' -e 's/^state_env = "FILL-ME"/state_env = "TPL_STATE"/' \
+                      -e 's/^state_dirname = "FILL-ME"/state_dirname = "tplsite"/' \
+                      -e 's/^default_site = "FILL-ME"/default_site = "template.invalid"/' \
+                      -e 's/^default_region = "FILL-ME"/default_region = "region-one"/' \
+                      -e 's/^approval_key_fingerprint = "FILL-ME"/approval_key_fingerprint = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"/' \
+                      -e 's/^site_hosts = \["FILL-ME"\]/site_hosts = ["template.invalid"]/' \
+                      -e 's/^FILL-ME = "site_source.source:Site"/"template.invalid" = "site_source.source:Site"/' pipeline.toml
+                    sed -i 's/    site = "FILL-ME"/    site = "template.invalid"/' src/site_source/source.py
+                    sed -i 's/^FILL-ME = "scrape_harness.cli:main"/tplsite = "scrape_harness.cli:main"/' pyproject.toml
+                    if grep -rnE '"FILL-ME"|^FILL-ME ' pipeline.toml src pyproject.toml; then echo "FILL-ME left after filling" >&2; exit 1; fi
+                    HOME="$TMPDIR" SCRAPE_HARNESS_PIPELINE="$out/pipeline.toml" python -m scrape_harness.cli claude-settings --write
+                    # the template's CLAUDE.md ships the route markers: --write fills them, --check then agrees
+                    for mode in --write --check; do
+                      HOME="$TMPDIR" SCRAPE_HARNESS_PIPELINE="$out/pipeline.toml" python -m scrape_harness.cli claude-md "$mode" \
+                        --file "$out/CLAUDE.md" --plugin ${self.packages.${system}.plugin}
+                    done
+                    grep -q 'skill `scrape-harness:' "$out/CLAUDE.md" || { echo "the template's route block is empty" >&2; exit 1; }
+                  '';
+                in
+                ps.buildPythonPackage {
+                  pname = "template-instantiated";
+                  version = "0";
+                  pyproject = true;
+                  src = filled;
+                  build-system = [ ps.hatchling ];
+                  dependencies = [ (pythonFor pkgs ps) ];
+                  nativeCheckInputs = [ ps.pytestCheckHook ];
+                  preCheck = "export HOME=$TMPDIR";
+                };
+
+              # GOES RED WHEN: a failing shipLocalChecks command does not refuse the push (exit 3),
+              # a later command still runs after it, a passing list fails, the check is not printed, or an
+              # empty list prints anything (other consumers must be unchanged).
+              ship-local-checks =
+                let
+                  tools =
+                    cs:
+                    (self.lib.consumerTools {
+                      inherit pkgs consumer;
+                      shipLocalChecks = cs;
+                    }).ship-local-checks;
+                  pass = tools [
+                    "true"
+                    "echo marker-ok"
+                  ];
+                  fail = tools [
+                    "true"
+                    "exit 7"
+                    "touch should-not-run"
+                  ];
+                  none = tools [ ];
+                in
+                pkgs.runCommandLocal "ship-local-checks" { } ''
+                  cd "$TMPDIR"
+                  got="$(${pass}/bin/ship-local-checks)" || { echo "a passing list failed" >&2; exit 1; }
+                  printf '%s\n' "$got" | grep -qx '== local check: echo marker-ok' || { echo "not printed: $got" >&2; exit 1; }
+                  printf '%s\n' "$got" | grep -qx 'marker-ok' || { echo "the command did not run" >&2; exit 1; }
+                  rc=0; ${fail}/bin/ship-local-checks >log 2>err || rc=$?
+                  [ "$rc" = 3 ] || { echo "a failing check exited $rc, not 3" >&2; exit 1; }
+                  grep -q 'refused, a local check failed (exit 7): exit 7' err || { cat err >&2; exit 1; }
+                  [ ! -e should-not-run ] || { echo "a check after the failure still ran" >&2; exit 1; }
+                  [ -z "$(${none}/bin/ship-local-checks)" ] || { echo "an empty list printed output" >&2; exit 1; }
+                  touch "$out"
+                '';
+
+              # GOES RED WHEN: `nix run .#<cli>` (and .#preflight, .#cli-spec) loads the env other than declared:
+              # the files of the .envrc chain only (.env, .env.local, .envrc.local; never .env.development.local),
+              # a name .envrc.local sets or changes beats an ambient export, a dotenv name is set only when unset,
+              # .envrc.local is evaluated after the dotenv files, root = the git toplevel (PRJ_ROOT) with the cwd and
+              # argv unchanged; or it loads a checkout whose .envrc direnv does not allow (unallowed, edited since,
+              # or absent), runs outside a git checkout of THIS consumer, runs after an .envrc.local that exited,
+              # or prints a value. A stub CLI records what it got; synthetic values only.
+              consumer-apps =
+                let
+                  stub = pkgs.writeShellScriptBin consumer.cli ''
+                    {
+                      for n in SYN_A SYN_B SYN_C SYN_D SYN_E SYN_F SYN_AMB SYN_AMB2; do printf '%s=%s\n' "$n" "''${!n:-}"; done
+                      printf 'PWD=%s\nPRJ_ROOT=%s\n' "$PWD" "''${PRJ_ROOT:-}"
+                      for a in "$@"; do printf 'ARG=%s\n' "$a"; done
+                    } > "$REPORT"
+                  '';
+                  tools = self.lib.consumerTools {
+                    inherit pkgs consumer;
+                    cliPackage = stub;
+                  };
+                  app = n: tools.apps.${n}.program;
+                in
+                pkgs.runCommandLocal "consumer-apps"
                   {
-                    for n in SYN_A SYN_B SYN_C SYN_D SYN_E SYN_F SYN_AMB SYN_AMB2; do printf '%s=%s\n' "$n" "''${!n:-}"; done
-                    printf 'PWD=%s\nPRJ_ROOT=%s\n' "$PWD" "''${PRJ_ROOT:-}"
-                    for a in "$@"; do printf 'ARG=%s\n' "$a"; done
-                  } > "$REPORT"
-                '';
-                tools = self.lib.consumerTools {
+                    nativeBuildInputs = [
+                      pkgs.git
+                      pkgs.direnv
+                    ];
+                  }
+                  ''
+                    export HOME="$TMPDIR" XDG_DATA_HOME="$TMPDIR/xdg-data" XDG_CONFIG_HOME="$TMPDIR/xdg-config"; cd "$TMPDIR"
+                    export REPORT="$TMPDIR/report" SYN_AMB=ambient SYN_AMB2=ambient
+                    fail() { echo "consumer-apps: $*" >&2; [ -f "$REPORT" ] && cat "$REPORT" >&2; exit 1; }
+                    want() { grep -qxF "$1" "$REPORT" || fail "the CLI did not get: $1"; }
+                    git init -q repo; mkdir -p repo/sub/dir
+                    printf '[consumer]\ncli = "${consumer.cli}"\n' > repo/pipeline.toml
+                    printf 'dotenv_if_exists .env\ndotenv_if_exists .env.local\nsource_env_if_exists .envrc.local\n' > repo/.envrc
+                    printf 'SYN_A=from-env\nSYN_B=from-env\nSYN_C=from-env\nSYN_D=from-env\nSYN_F=from-env\nSYN_AMB=from-env\nSYN_AMB2=from-env\n' > repo/.env
+                    printf '# a comment\nexport SYN_B="from-env-local"\nSYN_C=from-env-local\nSYN_D=from-env-local\n' > repo/.env.local
+                    printf "SYN_C='from-env-dev-local'\nSYN_D=from-env-dev-local\n" > repo/.env.development.local
+                    cat > repo/.envrc.local <<'EOF'
+                    export SYN_D=from-envrc-local
+                    export SYN_AMB=from-envrc-local
+                    export SYN_E="$SYN_A-derived"
+                    export SYN_F="''${SYN_F:-from-envrc-default}"
+                    echo "from-envrc-stdout $SYN_D"
+                    false
+                    EOF
+                    cd repo/sub/dir
+                    # trust: only a checkout whose .envrc direnv allows has its files loaded
+                    rc=0; ${app consumer.cli} one > out 2> err || rc=$?
+                    [ "$rc" = 4 ] && grep -qF "direnv allow" err || fail "an unallowed checkout was loaded (exit $rc): $(cat err)"
+                    [ ! -f "$REPORT" ] || fail "the CLI ran in an unallowed checkout"
+                    direnv allow "$TMPDIR/repo" 2>/dev/null
+                    ${app consumer.cli} one "two words" > out 2> err || fail "the app failed: $(cat err)"
+                    for kv in SYN_A=from-env SYN_B=from-env-local SYN_C=from-env-local SYN_D=from-envrc-local \
+                      SYN_E=from-env-derived SYN_F=from-env SYN_AMB=from-envrc-local SYN_AMB2=ambient \
+                      "PWD=$TMPDIR/repo/sub/dir" "PRJ_ROOT=$TMPDIR/repo" "ARG=one" "ARG=two words"; do want "$kv"; done
+                    [ "$(grep -c '^ARG=' "$REPORT")" = 2 ] || fail "argv changed"
+                    if grep -q 'from-' out err; then fail "the loader printed a value"; fi
+                    rm "$REPORT"; ${app "preflight"} refresh --json >/dev/null 2>&1 || fail "preflight failed"
+                    want "ARG=preflight"; want "ARG=refresh"; [ "$(head -n 1 <(grep '^ARG=' "$REPORT"))" = ARG=preflight ] || fail "preflight argv"
+                    rm "$REPORT"; ${app "cli-spec"} --format md >/dev/null 2>&1 || fail "cli-spec failed"
+                    [ "$(grep '^ARG=' "$REPORT" | tr '\n' ' ')" = "ARG=cli ARG=spec ARG=--format ARG=md " ] || fail "cli-spec argv"
+                    # refusals: exit 4 (the CLI's config refusal), and the CLI never runs
+                    refused() { # $1 = what the message must say; the rest = the command
+                      local msg="$1"; shift; rm -f "$REPORT"; rc=0; "$@" > out 2> err || rc=$?
+                      [ "$rc" = 4 ] || fail "expected exit 4, got $rc: $msg"
+                      grep -qF "$msg" err || fail "the refusal does not say: $msg ($(cat err))"
+                      [ ! -f "$REPORT" ] || fail "the CLI ran after a refusal: $msg"
+                      if grep -q 'from-' out err; then fail "a refusal printed a value"; fi
+                    }
+                    cd "$TMPDIR"; mkdir nogit; cd nogit
+                    refused "not inside a git checkout" ${app consumer.cli} --help
+                    cd "$TMPDIR"; git init -q other; printf '[consumer]\ncli = "someother"\n' > other/pipeline.toml; cd other
+                    refused "not a ${consumer.cli} checkout" ${app consumer.cli} --help
+                    cd "$TMPDIR"; git init -q bare; cd bare
+                    refused "not a ${consumer.cli} checkout" ${app consumer.cli} --help
+                    cd "$TMPDIR/repo"; echo "# edited" >> .envrc
+                    refused "direnv allow" ${app consumer.cli} --help
+                    mv .envrc envrc.off; refused "direnv allow" ${app consumer.cli} --help; mv envrc.off .envrc
+                    direnv allow "$TMPDIR/repo" 2>/dev/null
+                    printf 'export SYN_X=from-x\nexit 3\n' > .envrc.local
+                    refused ".envrc.local did not finish" ${app consumer.cli} --help
+                    # a checkout with nothing to load needs no direnv allow
+                    cd "$TMPDIR"; git init -q plain; printf '[consumer]\ncli = "${consumer.cli}"\n' > plain/pipeline.toml; cd plain
+                    rm -f "$REPORT"; ${app consumer.cli} --help > out 2> err || fail "a checkout with no env files was refused: $(cat err)"
+                    want "ARG=--help"
+                    # a loaded file may not point the CLI at another checkout's pipeline.toml (the one the gate read)
+                    cd "$TMPDIR/repo"; printf 'export SYN_X=from-x\n' > .envrc.local
+                    mkdir -p "$TMPDIR/elsewhere"; printf '[consumer]\ncli = "${consumer.cli}"\n' > "$TMPDIR/elsewhere/pipeline.toml"
+                    cp .env env.orig; echo "SCRAPE_HARNESS_PIPELINE=$TMPDIR/elsewhere/pipeline.toml" >> .env
+                    refused "SCRAPE_HARNESS_PIPELINE" ${app consumer.cli} --help
+                    cp env.orig .env; echo "SCRAPE_HARNESS_PIPELINE=$TMPDIR/repo/sub/../pipeline.toml" >> .env
+                    rm -f "$REPORT"; ${app consumer.cli} --help > out 2> err || fail "a pipeline inside the root was refused: $(cat err)"
+                    want "ARG=--help"
+                    touch "$out"
+                  '';
+
+              # GOES RED WHEN: `nix run .#refresh` does anything but: read the needed secret NAMES from
+              # `preflight refresh --json`, map each unset one to its Keychain item (secretItems, $<NAME>_ITEM wins)
+              # under ONE `secret exec`, run `preflight refresh` then `refresh --approve-network <argv>` under it,
+              # and exit with the CLI's own code (10: the operator approves; 3: a paid count to confirm). Or when
+              # it supplies a count itself, runs refresh after a preflight refusal, or runs without an item for
+              # a needed name. Stub CLI and stub `secret`; synthetic names, never a value.
+              consumer-refresh-app =
+                let
+                  stub = pkgs.writeShellScriptBin consumer.cli ''
+                    echo "CALL $* ''${SYN_KEY:+SYN_KEY=set}" >> "$REPORT"
+                    case "$1 $2 ''${3:-}" in
+                      "preflight refresh --json")
+                        printf '{"checks": ['; sep=""
+                        for n in $STUB_NEEDS; do printf '%s{"kind": "secret_env", "name": "%s"}' "$sep" "$n"; sep=", "; done
+                        printf ', {"kind": "egress", "name": "egress"}]}\n'; exit 2 ;;
+                      "preflight refresh ") exit "''${STUB_PREFLIGHT_RC:-0}" ;;
+                      refresh*) exit "''${STUB_REFRESH_RC:-0}" ;;
+                    esac
+                  '';
+                  secret = pkgs.writeShellScriptBin "secret" ''
+                    [ "$1" = exec ] || exit 9; shift; pairs=()
+                    while [ "$1" != -- ]; do pairs+=("$1"); export "''${1%%=*}=synthetic"; shift; done; shift
+                    echo "SECRET ''${pairs[*]}" >> "$REPORT"; exec "$@"
+                  '';
+                  tools = self.lib.consumerTools {
+                    inherit pkgs consumer;
+                    cliPackage = stub;
+                    secretItems.SYN_KEY = "ex:syn:key";
+                  };
+                in
+                pkgs.runCommandLocal "consumer-refresh-app"
+                  {
+                    nativeBuildInputs = [
+                      pkgs.git
+                      secret
+                    ];
+                  }
+                  ''
+                    export HOME="$TMPDIR" REPORT="$TMPDIR/report"; cd "$TMPDIR"
+                    app=${tools.apps.refresh.program}
+                    fail() { echo "consumer-refresh-app: $*" >&2; cat "$REPORT" err >&2 2>/dev/null; exit 1; }
+                    git init -q repo; printf '[consumer]\ncli = "${consumer.cli}"\n' > repo/pipeline.toml; cd repo
+                    go() { rm -f "$REPORT"; rc=0; "$app" "$@" > out 2> err || rc=$?; }
+                    # a needed name, mapped by secretItems; no approval yet: the plan, exit 10, the operator's next step
+                    STUB_NEEDS="SYN_KEY" STUB_REFRESH_RC=10 go
+                    [ "$rc" = 10 ] || fail "exit $rc, not 10"
+                    grep -qxF "SECRET SYN_KEY=ex:syn:key" "$REPORT" || fail "no secret exec of the declared item"
+                    grep -qxF "CALL preflight refresh SYN_KEY=set" "$REPORT" || fail "preflight did not run under secret exec"
+                    grep -qxF "CALL refresh --approve-network SYN_KEY=set" "$REPORT" || fail "refresh did not run under secret exec"
+                    grep -qF "approve <plan_hash>" err || fail "exit 10 does not name the operator's approve"
+                    # \$<NAME>_ITEM wins; the argv passes through; a paid stop (3) names the confirm form; no count added
+                    SYN_KEY_ITEM=ex:other STUB_NEEDS="SYN_KEY" STUB_REFRESH_RC=3 go --geocode-count 7
+                    [ "$rc" = 3 ] || fail "exit $rc, not 3"
+                    grep -qxF "SECRET SYN_KEY=ex:other" "$REPORT" || fail "SYN_KEY_ITEM did not win"
+                    grep -qxF "CALL refresh --approve-network --geocode-count 7 SYN_KEY=set" "$REPORT" || fail "argv changed"
+                    grep -qF -- "--<step>-count N" err || fail "exit 3 does not name the confirm form"
+                    # already set: no secret exec at all
+                    SYN_KEY=ambient STUB_NEEDS="SYN_KEY" go
+                    [ "$rc" = 0 ] && ! grep -q '^SECRET' "$REPORT" || fail "a set name went through secret exec (exit $rc)"
+                    # a needed name with no item: exit 2 before any preflight or refresh
+                    STUB_NEEDS="SYN_OTHER" go
+                    [ "$rc" = 2 ] && grep -qF "SYN_OTHER_ITEM" err || fail "an unmapped name was not refused (exit $rc)"
+                    ! grep -q '^CALL refresh\|^CALL preflight refresh S\|^CALL preflight refresh $' "$REPORT" || fail "it ran past a missing item"
+                    # a preflight refusal stops it before refresh
+                    STUB_NEEDS="" STUB_PREFLIGHT_RC=2 go
+                    [ "$rc" = 2 ] && ! grep -q '^CALL refresh' "$REPORT" || fail "refresh ran after a preflight refusal (exit $rc)"
+                    if grep -q synthetic out err "$REPORT"; then fail "a value was printed"; fi
+                    touch "$out"
+                  '';
+
+              # GOES RED WHEN: the leak gate's persona.allow handling is wrong: an allowed form must pass, while
+              # the forbidden name alone, a line mixing it with an allowed form, and (unset) the allowed form
+              # itself must all fail. Synthetic strings in a throwaway repo; the real lists stay outside.
+              leak-gate-allow =
+                pkgs.runCommandLocal "leak-gate-allow"
+                  {
+                    nativeBuildInputs = [
+                      pkgs.git
+                      (consumerTools pkgs).leak-gate
+                    ];
+                  }
+                  ''
+                    export HOME="$TMPDIR"; cd "$TMPDIR"
+                    printf 'acmeperson\n' > lits; export ${consumer.env_prefix}_FORBIDDEN_LITERALS="$TMPDIR/lits"
+                    gate() { # $1 = expected rc (0 pass, 1 refuse); $2 = file content; the repo is fresh each time
+                      rm -rf r; git init -q r; cd r
+                      git config user.name tester; git config user.email t@example.invalid
+                      [ -n "''${ALLOW:-}" ] && git config persona.allow "$ALLOW"
+                      printf '%s\n' "$2" > f; git add f; git commit -q -m "synthetic"
+                      rc=0; leak-gate >/dev/null 2>&1 || rc=$?
+                      cd ..
+                      [ "$rc" = "$1" ] || { echo "expected rc $1, got $rc for: $2 (allow=''${ALLOW:-unset})" >&2; exit 1; }
+                    }
+                    ALLOW='acmeperson/skills|"acmeperson": \{'
+                    gate 0 'see acmeperson/skills for the plugin'
+                    gate 0 '"acmeperson": {'
+                    gate 1 'by Acmeperson'
+                    gate 1 'acmeperson/skills and acmeperson.example'
+                    ALLOW=""
+                    gate 1 'see acmeperson/skills for the plugin'
+                    touch "$out"
+                  '';
+
+              # GOES RED WHEN: public-gate lets a forbidden literal through anywhere a public push would carry it
+              # (any file incl. flake.lock, the commit message or author), lets a compressed file through, cuts out
+              # more than the exact allowed string, or runs without a literal list. Synthetic strings only.
+              public-gate =
+                pkgs.runCommandLocal "public-gate"
+                  {
+                    nativeBuildInputs = [
+                      pkgs.git
+                      (consumerTools pkgs).public-gate
+                    ];
+                  }
+                  ''
+                    export HOME="$TMPDIR"; cd "$TMPDIR"
+                    printf 'acmeperson\nacme town\n' > lits; printf 'acme town-hints@6\n' > allow
+                    export ${consumer.env_prefix}_PUBLIC_LITERALS="$TMPDIR/lits"
+                    gate() { # $1 expected rc; $2 file name; $3 content; $4 commit message
+                      rm -rf r; git init -q r; cd r
+                      git config user.name tester; git config user.email t@example.invalid
+                      printf '%s\n' "$3" > "$2"; git add -A; git commit -q -m "$4"
+                      rc=0; public-gate >/dev/null 2>&1 || rc=$?
+                      cd ..
+                      [ "$rc" = "$1" ] || { echo "expected rc $1, got $rc for $2: $3 / $4" >&2; exit 1; }
+                    }
+                    gate 0 f 'nothing to see' 'clean'
+                    gate 1 f 'by Acmeperson' 'clean'
+                    gate 1 flake.lock '"owner": "acmeperson"' 'clean'
+                    gate 1 f 'nothing to see' 'thanks acmeperson'
+                    gate 1 f.gz 'nothing to see' 'clean'
+                    gate 1 f 'method acme town-hints@6' 'clean'
+                    export ${consumer.env_prefix}_PUBLIC_ALLOW="$TMPDIR/allow"
+                    gate 0 f 'method acme town-hints@6' 'clean'
+                    gate 1 f 'acme town-hints@6 near acme town' 'clean'
+                    unset ${consumer.env_prefix}_PUBLIC_LITERALS
+                    gate 2 f 'nothing to see' 'clean'
+                    touch "$out"
+                  '';
+
+              # GOES RED WHEN: the consumer-facing lib cannot be called the way a consumer flake calls it
+              # (every argument, incl. plugin and extraCatalogue). The harness's own tools pass fewer.
+              # GOES RED WHEN: checks.cli-spec-drift cannot pass for a SITE-OVERLAY consumer: the example's tree with
+              # `site_overlay = true` and no site file anywhere (the sandbox) must render docs/cli.md unchanged.
+              cli-spec-drift-overlay =
+                let
+                  overlaySrc = pkgs.runCommandLocal "overlay-consumer-src" { } ''
+                    cp -r ${src} "$out"; chmod -R u+w "$out"
+                    sed -i 's/^\[consumer\]$/[consumer]\nsite_overlay = true/' "$out/pipeline.toml"
+                    grep -qx 'site_overlay = true' "$out/pipeline.toml" || { echo "site_overlay was not set" >&2; exit 1; }
+                  '';
+                in
+                (self.lib.consumerTools {
                   inherit pkgs consumer;
-                  cliPackage = stub;
-                };
-                app = n: tools.apps.${n}.program;
-              in
-              pkgs.runCommandLocal "consumer-apps"
-                {
-                  nativeBuildInputs = [
-                    pkgs.git
-                    pkgs.direnv
-                  ];
-                }
-                ''
-                  export HOME="$TMPDIR" XDG_DATA_HOME="$TMPDIR/xdg-data" XDG_CONFIG_HOME="$TMPDIR/xdg-config"; cd "$TMPDIR"
-                  export REPORT="$TMPDIR/report" SYN_AMB=ambient SYN_AMB2=ambient
-                  fail() { echo "consumer-apps: $*" >&2; [ -f "$REPORT" ] && cat "$REPORT" >&2; exit 1; }
-                  want() { grep -qxF "$1" "$REPORT" || fail "the CLI did not get: $1"; }
-                  git init -q repo; mkdir -p repo/sub/dir
-                  printf '[consumer]\ncli = "${consumer.cli}"\n' > repo/pipeline.toml
-                  printf 'dotenv_if_exists .env\ndotenv_if_exists .env.local\nsource_env_if_exists .envrc.local\n' > repo/.envrc
-                  printf 'SYN_A=from-env\nSYN_B=from-env\nSYN_C=from-env\nSYN_D=from-env\nSYN_F=from-env\nSYN_AMB=from-env\nSYN_AMB2=from-env\n' > repo/.env
-                  printf '# a comment\nexport SYN_B="from-env-local"\nSYN_C=from-env-local\nSYN_D=from-env-local\n' > repo/.env.local
-                  printf "SYN_C='from-env-dev-local'\nSYN_D=from-env-dev-local\n" > repo/.env.development.local
-                  cat > repo/.envrc.local <<'EOF'
-                  export SYN_D=from-envrc-local
-                  export SYN_AMB=from-envrc-local
-                  export SYN_E="$SYN_A-derived"
-                  export SYN_F="''${SYN_F:-from-envrc-default}"
-                  echo "from-envrc-stdout $SYN_D"
-                  false
-                  EOF
-                  cd repo/sub/dir
-                  # trust: only a checkout whose .envrc direnv allows has its files loaded
-                  rc=0; ${app consumer.cli} one > out 2> err || rc=$?
-                  [ "$rc" = 4 ] && grep -qF "direnv allow" err || fail "an unallowed checkout was loaded (exit $rc): $(cat err)"
-                  [ ! -f "$REPORT" ] || fail "the CLI ran in an unallowed checkout"
-                  direnv allow "$TMPDIR/repo" 2>/dev/null
-                  ${app consumer.cli} one "two words" > out 2> err || fail "the app failed: $(cat err)"
-                  for kv in SYN_A=from-env SYN_B=from-env-local SYN_C=from-env-local SYN_D=from-envrc-local \
-                    SYN_E=from-env-derived SYN_F=from-env SYN_AMB=from-envrc-local SYN_AMB2=ambient \
-                    "PWD=$TMPDIR/repo/sub/dir" "PRJ_ROOT=$TMPDIR/repo" "ARG=one" "ARG=two words"; do want "$kv"; done
-                  [ "$(grep -c '^ARG=' "$REPORT")" = 2 ] || fail "argv changed"
-                  if grep -q 'from-' out err; then fail "the loader printed a value"; fi
-                  rm "$REPORT"; ${app "preflight"} refresh --json >/dev/null 2>&1 || fail "preflight failed"
-                  want "ARG=preflight"; want "ARG=refresh"; [ "$(head -n 1 <(grep '^ARG=' "$REPORT"))" = ARG=preflight ] || fail "preflight argv"
-                  rm "$REPORT"; ${app "cli-spec"} --format md >/dev/null 2>&1 || fail "cli-spec failed"
-                  [ "$(grep '^ARG=' "$REPORT" | tr '\n' ' ')" = "ARG=cli ARG=spec ARG=--format ARG=md " ] || fail "cli-spec argv"
-                  # refusals: exit 4 (the CLI's config refusal), and the CLI never runs
-                  refused() { # $1 = what the message must say; the rest = the command
-                    local msg="$1"; shift; rm -f "$REPORT"; rc=0; "$@" > out 2> err || rc=$?
-                    [ "$rc" = 4 ] || fail "expected exit 4, got $rc: $msg"
-                    grep -qF "$msg" err || fail "the refusal does not say: $msg ($(cat err))"
-                    [ ! -f "$REPORT" ] || fail "the CLI ran after a refusal: $msg"
-                    if grep -q 'from-' out err; then fail "a refusal printed a value"; fi
-                  }
-                  cd "$TMPDIR"; mkdir nogit; cd nogit
-                  refused "not inside a git checkout" ${app consumer.cli} --help
-                  cd "$TMPDIR"; git init -q other; printf '[consumer]\ncli = "someother"\n' > other/pipeline.toml; cd other
-                  refused "not a ${consumer.cli} checkout" ${app consumer.cli} --help
-                  cd "$TMPDIR"; git init -q bare; cd bare
-                  refused "not a ${consumer.cli} checkout" ${app consumer.cli} --help
-                  cd "$TMPDIR/repo"; echo "# edited" >> .envrc
-                  refused "direnv allow" ${app consumer.cli} --help
-                  mv .envrc envrc.off; refused "direnv allow" ${app consumer.cli} --help; mv envrc.off .envrc
-                  direnv allow "$TMPDIR/repo" 2>/dev/null
-                  printf 'export SYN_X=from-x\nexit 3\n' > .envrc.local
-                  refused ".envrc.local did not finish" ${app consumer.cli} --help
-                  # a checkout with nothing to load needs no direnv allow
-                  cd "$TMPDIR"; git init -q plain; printf '[consumer]\ncli = "${consumer.cli}"\n' > plain/pipeline.toml; cd plain
-                  rm -f "$REPORT"; ${app consumer.cli} --help > out 2> err || fail "a checkout with no env files was refused: $(cat err)"
-                  want "ARG=--help"
-                  # a loaded file may not point the CLI at another checkout's pipeline.toml (the one the gate read)
-                  cd "$TMPDIR/repo"; printf 'export SYN_X=from-x\n' > .envrc.local
-                  mkdir -p "$TMPDIR/elsewhere"; printf '[consumer]\ncli = "${consumer.cli}"\n' > "$TMPDIR/elsewhere/pipeline.toml"
-                  cp .env env.orig; echo "SCRAPE_HARNESS_PIPELINE=$TMPDIR/elsewhere/pipeline.toml" >> .env
-                  refused "SCRAPE_HARNESS_PIPELINE" ${app consumer.cli} --help
-                  cp env.orig .env; echo "SCRAPE_HARNESS_PIPELINE=$TMPDIR/repo/sub/../pipeline.toml" >> .env
-                  rm -f "$REPORT"; ${app consumer.cli} --help > out 2> err || fail "a pipeline inside the root was refused: $(cat err)"
-                  want "ARG=--help"
-                  touch "$out"
-                '';
-
-            # GOES RED WHEN: `nix run .#refresh` does anything but: read the needed secret NAMES from
-            # `preflight refresh --json`, map each unset one to its Keychain item (secretItems, $<NAME>_ITEM wins)
-            # under ONE `secret exec`, run `preflight refresh` then `refresh --approve-network <argv>` under it,
-            # and exit with the CLI's own code (10: the operator approves; 3: a paid count to confirm). Or when
-            # it supplies a count itself, runs refresh after a preflight refusal, or runs without an item for
-            # a needed name. Stub CLI and stub `secret`; synthetic names, never a value.
-            consumer-refresh-app =
-              let
-                stub = pkgs.writeShellScriptBin consumer.cli ''
-                  echo "CALL $* ''${SYN_KEY:+SYN_KEY=set}" >> "$REPORT"
-                  case "$1 $2 ''${3:-}" in
-                    "preflight refresh --json")
-                      printf '{"checks": ['; sep=""
-                      for n in $STUB_NEEDS; do printf '%s{"kind": "secret_env", "name": "%s"}' "$sep" "$n"; sep=", "; done
-                      printf ', {"kind": "egress", "name": "egress"}]}\n'; exit 2 ;;
-                    "preflight refresh ") exit "''${STUB_PREFLIGHT_RC:-0}" ;;
-                    refresh*) exit "''${STUB_REFRESH_RC:-0}" ;;
-                  esac
-                '';
-                secret = pkgs.writeShellScriptBin "secret" ''
-                  [ "$1" = exec ] || exit 9; shift; pairs=()
-                  while [ "$1" != -- ]; do pairs+=("$1"); export "''${1%%=*}=synthetic"; shift; done; shift
-                  echo "SECRET ''${pairs[*]}" >> "$REPORT"; exec "$@"
-                '';
-                tools = self.lib.consumerTools {
+                  cliPackage = self.packages.${system}.default;
+                  cliSpecDoc = ./docs/cli.md;
+                  pipeline = "${overlaySrc}/pipeline.toml";
+                }).checks.cli-spec-drift;
+              # GOES RED WHEN: a site-overlay consumer's route block needs a site file (none exists in the
+              # sandbox) or differs from the plain example's: `claude-md` renders repo-only, like `cli spec`.
+              claude-md-drift-overlay =
+                let
+                  overlaySrc = pkgs.runCommandLocal "overlay-consumer-src-md" { } ''
+                    cp -r ${src} "$out"; chmod -R u+w "$out"
+                    sed -i 's/^\[consumer\]$/[consumer]\nsite_overlay = true/' "$out/pipeline.toml"
+                    grep -qx 'site_overlay = true' "$out/pipeline.toml" || { echo "site_overlay was not set" >&2; exit 1; }
+                  '';
+                in
+                (self.lib.consumerTools {
                   inherit pkgs consumer;
-                  cliPackage = stub;
-                  secretItems.SYN_KEY = "ex:syn:key";
-                };
-              in
-              pkgs.runCommandLocal "consumer-refresh-app"
-                {
-                  nativeBuildInputs = [
-                    pkgs.git
-                    secret
-                  ];
-                }
-                ''
-                  export HOME="$TMPDIR" REPORT="$TMPDIR/report"; cd "$TMPDIR"
-                  app=${tools.apps.refresh.program}
-                  fail() { echo "consumer-refresh-app: $*" >&2; cat "$REPORT" err >&2 2>/dev/null; exit 1; }
-                  git init -q repo; printf '[consumer]\ncli = "${consumer.cli}"\n' > repo/pipeline.toml; cd repo
-                  go() { rm -f "$REPORT"; rc=0; "$app" "$@" > out 2> err || rc=$?; }
-                  # a needed name, mapped by secretItems; no approval yet: the plan, exit 10, the operator's next step
-                  STUB_NEEDS="SYN_KEY" STUB_REFRESH_RC=10 go
-                  [ "$rc" = 10 ] || fail "exit $rc, not 10"
-                  grep -qxF "SECRET SYN_KEY=ex:syn:key" "$REPORT" || fail "no secret exec of the declared item"
-                  grep -qxF "CALL preflight refresh SYN_KEY=set" "$REPORT" || fail "preflight did not run under secret exec"
-                  grep -qxF "CALL refresh --approve-network SYN_KEY=set" "$REPORT" || fail "refresh did not run under secret exec"
-                  grep -qF "approve <plan_hash>" err || fail "exit 10 does not name the operator's approve"
-                  # \$<NAME>_ITEM wins; the argv passes through; a paid stop (3) names the confirm form; no count added
-                  SYN_KEY_ITEM=ex:other STUB_NEEDS="SYN_KEY" STUB_REFRESH_RC=3 go --geocode-count 7
-                  [ "$rc" = 3 ] || fail "exit $rc, not 3"
-                  grep -qxF "SECRET SYN_KEY=ex:other" "$REPORT" || fail "SYN_KEY_ITEM did not win"
-                  grep -qxF "CALL refresh --approve-network --geocode-count 7 SYN_KEY=set" "$REPORT" || fail "argv changed"
-                  grep -qF -- "--<step>-count N" err || fail "exit 3 does not name the confirm form"
-                  # already set: no secret exec at all
-                  SYN_KEY=ambient STUB_NEEDS="SYN_KEY" go
-                  [ "$rc" = 0 ] && ! grep -q '^SECRET' "$REPORT" || fail "a set name went through secret exec (exit $rc)"
-                  # a needed name with no item: exit 2 before any preflight or refresh
-                  STUB_NEEDS="SYN_OTHER" go
-                  [ "$rc" = 2 ] && grep -qF "SYN_OTHER_ITEM" err || fail "an unmapped name was not refused (exit $rc)"
-                  ! grep -q '^CALL refresh\|^CALL preflight refresh S\|^CALL preflight refresh $' "$REPORT" || fail "it ran past a missing item"
-                  # a preflight refusal stops it before refresh
-                  STUB_NEEDS="" STUB_PREFLIGHT_RC=2 go
-                  [ "$rc" = 2 ] && ! grep -q '^CALL refresh' "$REPORT" || fail "refresh ran after a preflight refusal (exit $rc)"
-                  if grep -q synthetic out err "$REPORT"; then fail "a value was printed"; fi
-                  touch "$out"
-                '';
+                  plugin = "${self.packages.${system}.plugin}";
+                  cliPackage = self.packages.${system}.default;
+                  claudeMd = ./examples/example_site/CLAUDE.md;
+                  pipeline = "${overlaySrc}/pipeline.toml";
+                }).checks.claude-md-drift;
+              consumer-lib =
+                (self.lib.consumerTools {
+                  inherit pkgs consumer;
+                  plugin = "${self.packages.${system}.plugin}";
+                  shipLocalChecks = [ "true" ];
+                  public = true;
+                  cliPackage = self.packages.${system}.default;
+                  cliSpecDoc = ./docs/cli.md;
+                  pipeline = "${src}/pipeline.toml";
+                  extraCatalogue.SYNTHETIC_KEY = {
+                    need = "optional";
+                    secret = true;
+                    note = "synthetic";
+                  };
+                }).ship;
 
-            # GOES RED WHEN: the leak gate's persona.allow handling is wrong: an allowed form must pass, while
-            # the forbidden name alone, a line mixing it with an allowed form, and (unset) the allowed form
-            # itself must all fail. Synthetic strings in a throwaway repo; the real lists stay outside.
-            leak-gate-allow =
-              pkgs.runCommandLocal "leak-gate-allow"
-                {
-                  nativeBuildInputs = [
-                    pkgs.git
-                    (consumerTools pkgs).leak-gate
-                  ];
-                }
-                ''
-                  export HOME="$TMPDIR"; cd "$TMPDIR"
-                  printf 'acmeperson\n' > lits; export ${consumer.env_prefix}_FORBIDDEN_LITERALS="$TMPDIR/lits"
-                  gate() { # $1 = expected rc (0 pass, 1 refuse); $2 = file content; the repo is fresh each time
-                    rm -rf r; git init -q r; cd r
-                    git config user.name tester; git config user.email t@example.invalid
-                    [ -n "''${ALLOW:-}" ] && git config persona.allow "$ALLOW"
-                    printf '%s\n' "$2" > f; git add f; git commit -q -m "synthetic"
-                    rc=0; leak-gate >/dev/null 2>&1 || rc=$?
-                    cd ..
-                    [ "$rc" = "$1" ] || { echo "expected rc $1, got $rc for: $2 (allow=''${ALLOW:-unset})" >&2; exit 1; }
+              # GOES RED WHEN: ruff finds a lint error anywhere in the Python sources or hooks.
+              ruff = pkgs.runCommandLocal "ruff" { nativeBuildInputs = [ pkgs.ruff ]; } ''
+                cd ${src} && ruff check --no-cache . && touch "$out"
+              '';
+
+              # GOES RED WHEN: a schema is not valid 2020-12, an example stops validating, or an
+              # INVALID example starts validating (the gate that proves the gate can fail).
+              schemas =
+                pkgs.runCommandLocal "schemas"
+                  {
+                    nativeBuildInputs = [ pkgs.check-jsonschema ];
                   }
-                  ALLOW='acmeperson/skills|"acmeperson": \{'
-                  gate 0 'see acmeperson/skills for the plugin'
-                  gate 0 '"acmeperson": {'
-                  gate 1 'by Acmeperson'
-                  gate 1 'acmeperson/skills and acmeperson.example'
-                  ALLOW=""
-                  gate 1 'see acmeperson/skills for the plugin'
-                  touch "$out"
-                '';
+                  ''
+                    cd ${./schemas}
+                    check-jsonschema --check-metaschema ./*.schema.json
+                    # every example against its schema, whatever its version (<name>.v<N>.schema.json)
+                    schema_of() { n="''${1##*/}"; n="''${n%%.*}"; set -- "$n".v*.schema.json; [ -f "$1" ] || { echo "no schema for $n" >&2; exit 1; }; echo "$1"; }
+                    for ex in examples/*.example.json; do
+                      check-jsonschema --schemafile "$(schema_of "$ex")" "$ex"
+                    done
+                    for bad in examples/invalid/*.json; do
+                      if check-jsonschema --schemafile "$(schema_of "$bad")" "$bad" >/dev/null 2>&1; then
+                        echo "INVALID example passed: $bad" >&2; exit 1
+                      fi
+                    done
+                    # The example consumer's record schemas: same three gates.
+                    cd ${./examples/example_site/schemas}
+                    check-jsonschema --check-metaschema ./*.schema.json
+                    for s in observation listing; do
+                      check-jsonschema --schemafile "$s.v1.schema.json" "examples/$s.example.json"
+                    done
+                    for bad in examples/invalid/*.json; do
+                      s="''${bad##*/}"; s="''${s%%.*}"
+                      if check-jsonschema --schemafile "$s.v1.schema.json" "$bad" >/dev/null 2>&1; then
+                        echo "INVALID example passed: $bad" >&2; exit 1
+                      fi
+                    done
+                    touch "$out"
+                  '';
+              # toolchain-complete (a binary the dev shell promises does not resolve from devPackages) comes
+              # from repo-kit, built from repoKit.devPackages + requiredBins.
+            }
+            # the name CONTRIBUTING.md and docs/reference/flake-outputs.md use for the formatting gate
+            // {
+              formatting = config.checks.treefmt;
+            };
+        };
 
-            # GOES RED WHEN: public-gate lets a forbidden literal through anywhere a public push would carry it
-            # (any file incl. flake.lock, the commit message or author), lets a compressed file through, cuts out
-            # more than the exact allowed string, or runs without a literal list. Synthetic strings only.
-            public-gate =
-              pkgs.runCommandLocal "public-gate"
-                {
-                  nativeBuildInputs = [
-                    pkgs.git
-                    (consumerTools pkgs).public-gate
-                  ];
-                }
-                ''
-                  export HOME="$TMPDIR"; cd "$TMPDIR"
-                  printf 'acmeperson\nacme town\n' > lits; printf 'acme town-hints@6\n' > allow
-                  export ${consumer.env_prefix}_PUBLIC_LITERALS="$TMPDIR/lits"
-                  gate() { # $1 expected rc; $2 file name; $3 content; $4 commit message
-                    rm -rf r; git init -q r; cd r
-                    git config user.name tester; git config user.email t@example.invalid
-                    printf '%s\n' "$3" > "$2"; git add -A; git commit -q -m "$4"
-                    rc=0; public-gate >/dev/null 2>&1 || rc=$?
-                    cd ..
-                    [ "$rc" = "$1" ] || { echo "expected rc $1, got $rc for $2: $3 / $4" >&2; exit 1; }
-                  }
-                  gate 0 f 'nothing to see' 'clean'
-                  gate 1 f 'by Acmeperson' 'clean'
-                  gate 1 flake.lock '"owner": "acmeperson"' 'clean'
-                  gate 1 f 'nothing to see' 'thanks acmeperson'
-                  gate 1 f.gz 'nothing to see' 'clean'
-                  gate 1 f 'method acme town-hints@6' 'clean'
-                  export ${consumer.env_prefix}_PUBLIC_ALLOW="$TMPDIR/allow"
-                  gate 0 f 'method acme town-hints@6' 'clean'
-                  gate 1 f 'acme town-hints@6 near acme town' 'clean'
-                  unset ${consumer.env_prefix}_PUBLIC_LITERALS
-                  gate 2 f 'nothing to see' 'clean'
-                  touch "$out"
-                '';
+      flake = {
+        # For a CONSUMER flake (e.g. templates/default): the harness as a Python library, its dependency
+        # set, the pinned browser, the CLI wrapper's environment, and the consumer tools (env-doctor,
+        # leak-gate, ship) built from the consumer's own pipeline.toml [consumer] table.
+        lib = {
+          cliSmoke = cliSmokeFor;
+          pyDeps = pyDepsFor;
+          python = pythonFor;
+          browsers = browsersFor;
+          filterLists = filterListsFor; # the pinned EasyList + EasyPrivacy (a consumer's tests set the env from it)
+          wrapperArgs = wrapperArgsFor;
+          sshKeyTools = sshKeyToolsFor;
+          # args: { pkgs, consumer, extraCatalogue ? { }, plugin ? "./plugin", shipLocalChecks ? [ ], public ? false,
+          #   cliPackage ? null, cliSpecDoc ? null, pipeline ? null } (see nix/consumer.nix). Returns packages
+          #   (env-doctor, leak-gate, public-gate, ship), `apps` and `checks` attrsets to merge.
+          consumerTools = args: import ./nix/consumer.nix ({ inherit lib; } // args);
+        };
 
-            # GOES RED WHEN: the consumer-facing lib cannot be called the way a consumer flake calls it
-            # (every argument, incl. plugin and extraCatalogue). The harness's own tools pass fewer.
-            # GOES RED WHEN: checks.cli-spec-drift cannot pass for a SITE-OVERLAY consumer: the example's tree with
-            # `site_overlay = true` and no site file anywhere (the sandbox) must render docs/cli.md unchanged.
-            cli-spec-drift-overlay =
-              let
-                overlaySrc = pkgs.runCommandLocal "overlay-consumer-src" { } ''
-                  cp -r ${src} "$out"; chmod -R u+w "$out"
-                  sed -i 's/^\[consumer\]$/[consumer]\nsite_overlay = true/' "$out/pipeline.toml"
-                  grep -qx 'site_overlay = true' "$out/pipeline.toml" || { echo "site_overlay was not set" >&2; exit 1; }
-                '';
-              in
-              (self.lib.consumerTools {
-                inherit pkgs consumer;
-                cliPackage = self.packages.${system}.default;
-                cliSpecDoc = ./docs/cli.md;
-                pipeline = "${overlaySrc}/pipeline.toml";
-              }).checks.cli-spec-drift;
-            # GOES RED WHEN: a site-overlay consumer's route block needs a site file (none exists in the
-            # sandbox) or differs from the plain example's: `claude-md` renders repo-only, like `cli spec`.
-            claude-md-drift-overlay =
-              let
-                overlaySrc = pkgs.runCommandLocal "overlay-consumer-src-md" { } ''
-                  cp -r ${src} "$out"; chmod -R u+w "$out"
-                  sed -i 's/^\[consumer\]$/[consumer]\nsite_overlay = true/' "$out/pipeline.toml"
-                  grep -qx 'site_overlay = true' "$out/pipeline.toml" || { echo "site_overlay was not set" >&2; exit 1; }
-                '';
-              in
-              (self.lib.consumerTools {
-                inherit pkgs consumer;
-                plugin = "${self.packages.${system}.plugin}";
-                cliPackage = self.packages.${system}.default;
-                claudeMd = ./examples/example_site/CLAUDE.md;
-                pipeline = "${overlaySrc}/pipeline.toml";
-              }).checks.claude-md-drift;
-            consumer-lib =
-              (self.lib.consumerTools {
-                inherit pkgs consumer;
-                plugin = "${self.packages.${system}.plugin}";
-                shipLocalChecks = [ "true" ];
-                public = true;
-                cliPackage = self.packages.${system}.default;
-                cliSpecDoc = ./docs/cli.md;
-                pipeline = "${src}/pipeline.toml";
-                extraCatalogue.SYNTHETIC_KEY = {
-                  need = "optional";
-                  secret = true;
-                  note = "synthetic";
-                };
-              }).ship;
+        # `nix flake init -t <scrape-harness>#default`: a consumer skeleton (flake via lib, a pipeline.toml whose
+        # FILL-ME values refuse to load, a Source stub, its schemas, tests, the shared CI include).
+        templates.default = {
+          path = ./templates/default;
+          description = "a scrape-harness consumer: fill every FILL-ME in pipeline.toml, then `<cli> claude-settings --write`";
+        };
 
-            # GOES RED WHEN: ruff finds a lint error anywhere in the Python sources or hooks.
-            ruff = pkgs.runCommandLocal "ruff" { nativeBuildInputs = [ pkgs.ruff ]; } ''
-              cd ${src} && ruff check --no-cache . && touch "$out"
-            '';
-
-            # GOES RED WHEN: a schema is not valid 2020-12, an example stops validating, or an
-            # INVALID example starts validating (the gate that proves the gate can fail).
-            schemas =
-              pkgs.runCommandLocal "schemas"
-                {
-                  nativeBuildInputs = [ pkgs.check-jsonschema ];
-                }
-                ''
-                  cd ${./schemas}
-                  check-jsonschema --check-metaschema ./*.schema.json
-                  # every example against its schema, whatever its version (<name>.v<N>.schema.json)
-                  schema_of() { n="''${1##*/}"; n="''${n%%.*}"; set -- "$n".v*.schema.json; [ -f "$1" ] || { echo "no schema for $n" >&2; exit 1; }; echo "$1"; }
-                  for ex in examples/*.example.json; do
-                    check-jsonschema --schemafile "$(schema_of "$ex")" "$ex"
-                  done
-                  for bad in examples/invalid/*.json; do
-                    if check-jsonschema --schemafile "$(schema_of "$bad")" "$bad" >/dev/null 2>&1; then
-                      echo "INVALID example passed: $bad" >&2; exit 1
-                    fi
-                  done
-                  # The example consumer's record schemas: same three gates.
-                  cd ${./examples/example_site/schemas}
-                  check-jsonschema --check-metaschema ./*.schema.json
-                  for s in observation listing; do
-                    check-jsonschema --schemafile "$s.v1.schema.json" "examples/$s.example.json"
-                  done
-                  for bad in examples/invalid/*.json; do
-                    s="''${bad##*/}"; s="''${s%%.*}"
-                    if check-jsonschema --schemafile "$s.v1.schema.json" "$bad" >/dev/null 2>&1; then
-                      echo "INVALID example passed: $bad" >&2; exit 1
-                    fi
-                  done
-                  touch "$out"
-                '';
-            # toolchain-complete (a binary the dev shell promises does not resolve from devPackages) comes
-            # from repo-kit, built from repoKit.devPackages + requiredBins.
-          }
-        );
       };
     };
 }
