@@ -26,8 +26,6 @@ jobs:
     uses: kattakath/.github/.github/workflows/update-flake-lock.yml@a902bd23874fac263d47e9dd2f70c96dd945ea61 # v1.2.0
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
-      # nixpkgs is held back by hand until impit builds on a newer one (flake.nix's nixpkgs
-      # comment); drop it from this list when that pin moves.
-      inputs-exclude: "nixpkgs"
+      # inputs-exclude: "some-input" # root inputs held back (bumped by hand)
     secrets:
       app-private-key: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
