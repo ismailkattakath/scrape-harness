@@ -2,15 +2,23 @@
 networked path of a run (the browser, the impit HTTP client incl. robots.txt, the egress preflight).
 One fixed URL: no tiers, no rotation; a challenge still stops the run.
 
-    [crawl]
-    proxy = { url = "http://proxy.example:8080", user_secret = "<keychain item>", password_secret = "<item>" }
+    [crawl.proxy]   # a proxy that wants a login: both Keychain item NAMES
+    url = "http://proxy.example:8080"
+    user_secret = "<keychain item>"
+    password_secret = "<item>"
+
+    [crawl.proxy]   # an auth-less proxy (e.g. a local wireproxy): the URL alone, nothing read from the Keychain
+    url = "http://127.0.0.1:8080"
 
 HTTP, not SOCKS5 (measured 2026-11-08, pinned Playwright Chromium): launch_persistent_context with an
 authenticated socks5 proxy fails "Browser does not support socks5 proxy authentication". An HTTP proxy
 also keeps every hostname remote: a CONNECT (https) or an absolute-URI request (http) carries the NAME,
 so the proxy resolves it. The schema accepts http:// only.
 
-Credentials: only Keychain item NAMES are in pipeline.toml. At launch they are read through the secret
+Credentials are OPTIONAL (operator decision 2026-12-04): both `user_secret` and `password_secret`, or
+neither. Neither means the proxy is used auth-less: no Keychain read, no `secret exec`, no credentials in any
+proxy URL or browser proxy config. Exactly one is a config error (ProxyConfigError), never a guess.
+When set, only Keychain item NAMES are in pipeline.toml. At launch they are read through the secret
 CLI's exec path (`secret exec U=<item> P=<item> -- <a child that writes them to our pipe>`), so a value
 is never in argv, the environment of this process, a log, a run record or the card. The card and the
 plan show host:port only; the URL (not the credentials) is part of what an approval signs.
@@ -34,6 +42,11 @@ class ProxyError(RuntimeError):
     """The proxy configuration refuses (an unconfigured URL, none chosen). Never a transport failure."""
 
 
+class ProxyConfigError(ValueError):
+    """[crawl.proxy] is malformed: only one of user_secret / password_secret is set. Deliberately NOT a
+    ProxyError, so current() cannot swallow it and quietly build an unproxied browser."""
+
+
 class ProxyCredentialsError(ProxyError):
     """The proxy login could not be read through `secret exec` (a locked Keychain, a missing or empty item):
     nothing was sent. Its text names the items, never a value."""
@@ -42,8 +55,12 @@ class ProxyCredentialsError(ProxyError):
 @dataclass(frozen=True)
 class Proxy:
     url: str  # http://host:port, no credentials
-    user_secret: str
-    password_secret: str
+    user_secret: str | None = None  # both or neither: neither = an auth-less proxy
+    password_secret: str | None = None
+
+    @property
+    def authenticated(self) -> bool:
+        return bool(self.user_secret and self.password_secret)
 
     @property
     def host(self) -> str:
@@ -67,8 +84,8 @@ class ProxySet:
 
     urls: tuple[str, ...]
     choice: str  # random | round_robin: how a NEW run (its --plan) picks one
-    user_secret: str
-    password_secret: str
+    user_secret: str | None = None  # both or neither (proxy_set refuses half a login)
+    password_secret: str | None = None
 
     def proxy(self, url: str) -> Proxy:
         return Proxy(url, self.user_secret, self.password_secret)
@@ -79,7 +96,14 @@ def proxy_set() -> ProxySet | None:
     if not p:
         return None
     urls = tuple(p.get("urls") or [p["url"]])
-    return ProxySet(urls, p.get("choice", "random"), p["user_secret"], p["password_secret"])
+    user, password = p.get("user_secret") or None, p.get("password_secret") or None
+    if bool(user) != bool(password):
+        given, absent = ("user_secret", "password_secret") if user else ("password_secret", "user_secret")
+        raise ProxyConfigError(
+            f"[crawl.proxy] sets {given} but not {absent}: give both Keychain item names for a proxy "
+            "with a login, or neither for an auth-less proxy"
+        )
+    return ProxySet(urls, p.get("choice", "random"), user, password)
 
 
 _ACTIVE: list[str] = []  # the run's one chosen URL (activate), for every networked path of this process
@@ -175,7 +199,10 @@ _CACHE: dict[str, tuple[str, str]] = {}
 
 
 def credentials(p: Proxy) -> tuple[str, str]:
-    """(user, password), read once per process through `secret exec`, and registered for redaction."""
+    """(user, password), read once per process through `secret exec`, and registered for redaction. Only for
+    a proxy with a login: an auth-less one has nothing to read, and asking is a bug."""
+    if not p.authenticated:
+        raise ProxyError(f"{p.public} is an auth-less proxy: it has no credentials to read")
     if p.url in _CACHE:
         return _CACHE[p.url]
     child = "import json,os,sys;sys.stdout.write(json.dumps([os.environ[a] for a in sys.argv[1:]]))"
@@ -219,10 +246,10 @@ def _readable(item: str) -> str | None:
 
 def login_items() -> dict[str, str | None]:
     """[crawl.proxy]'s one login (shared by every URL), item by item: {item name: why it cannot be read, or
-    None}. OFFLINE, nothing sent; {} when no proxy is configured. Both items are read together first (one
+    None}. OFFLINE, nothing sent; {} when no proxy is configured or it is auth-less. Both items are read together first (one
     Keychain prompt); only when that fails is each read alone, to name the one that is missing."""
     ps = proxy_set()
-    if not ps:
+    if not ps or not (ps.user_secret and ps.password_secret):
         return {}
     names = [ps.user_secret, ps.password_secret]
     p = ps.proxy(ps.urls[0])
@@ -240,12 +267,17 @@ def login_items() -> dict[str, str | None]:
 
 
 def url_with_credentials(p: Proxy) -> str:
-    """For crawlee's ProxyConfiguration, impit and urllib only: never logged (redacted if it ever is)."""
+    """For crawlee's ProxyConfiguration, impit and urllib only: never logged (redacted if it ever is). An
+    auth-less proxy's is its plain URL."""
+    if not p.authenticated:
+        return f"http://{p.host}:{p.port}"
     user, password = credentials(p)
     return f"http://{quote(user, safe='')}:{quote(password, safe='')}@{p.host}:{p.port}"
 
 
 def playwright(p: Proxy) -> dict:
+    if not p.authenticated:
+        return {"server": f"http://{p.host}:{p.port}"}
     user, password = credentials(p)
     return {"server": f"http://{p.host}:{p.port}", "username": user, "password": password}
 
