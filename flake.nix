@@ -585,6 +585,7 @@
               template-instantiated =
                 let
                   ps = pkgs.python3Packages;
+                  tplProject = (lib.importTOML ./templates/default/pyproject.toml).project;
                   harnessPy = pkgs.python3.withPackages (p: [ (pythonFor pkgs p) ]);
                   filled = pkgs.runCommandLocal "template-filled" { nativeBuildInputs = [ harnessPy ]; } ''
                     cp -r ${./templates/default} "$out"; chmod -R u+w "$out"; cd "$out"
@@ -610,8 +611,9 @@
                   '';
                 in
                 ps.buildPythonPackage {
-                  pname = "template-instantiated";
-                  version = "0";
+                  # pythonMetadataCheckPhase requires pname to be the project's own name
+                  pname = tplProject.name;
+                  inherit (tplProject) version;
                   pyproject = true;
                   src = filled;
                   build-system = [ ps.hatchling ];
