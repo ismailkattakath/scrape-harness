@@ -837,6 +837,10 @@ def _cmd(args: argparse.Namespace, stack: contextlib.ExitStack) -> int:
               file=sys.stderr)  # fmt: skip
         if not args.dry_run:
             return preflight.EXIT_MISSING
+    if not args.dry_run and (gaps := preflight.proxy_login_gaps()):  # read offline; names only
+        print(f"refusing: the proxy login cannot be read ({', '.join(gaps)}); nothing was planned, claimed or "
+              f"sent. See `{cli_name} preflight refresh`.", file=sys.stderr)  # fmt: skip
+        return preflight.EXIT_MISSING
     bounds, networked = build_bounds(args.ttl or DEFAULT_TTL, args.max_ad_requests)
 
     if stop := crawl.latch_stop(bounds["site"]):  # before a plan is printed or an approval claimed or spent

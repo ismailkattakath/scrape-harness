@@ -588,6 +588,13 @@ def gate(args: argparse.Namespace, plan_doc: dict, variant_names: list[str]) -> 
     if stop := crawl.latch_stop(plan_doc["site"]):
         raise stop
     if args.plan:
+        from . import preflight
+
+        if plan_doc.get("proxy") and (gaps := preflight.proxy_login_gaps()):  # read offline, nothing sent
+            print(f"refusing to plan: the proxy login cannot be read ({', '.join(gaps)}); its run could not "
+                  f"start, so no plan is saved for approval. See `{pipeline.consumer().cli} preflight "
+                  f"{plan_doc['command']}`.", file=sys.stderr)  # fmt: skip
+            raise SystemExit(preflight.EXIT_MISSING)
         h = approvals.save_plan(plan_doc)
         _card(
             plan_doc["command"],
