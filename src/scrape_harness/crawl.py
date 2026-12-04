@@ -1311,11 +1311,17 @@ def _preflight(job: Run, polite: Politeness, name: str, counts: dict, card_info:
         try:
             job.doc["egress"] = egress.preflight()
         except egress.EgressRefused as e:
-            counts["egress_trace"] += e.attempts  # 2 when a cold tunnel was asked twice
-            _emit_card(job, card_info, polite, name, "REFUSED (not the home country)")  # line 1 of the log
+            counts["egress_trace"] += (
+                e.attempts
+            )  # 2 when a cold tunnel was asked twice; 0 when the login failed
+            # a proxy refusal sent nothing: it is not a network fault, so it is never worded as one
+            what = {"proxy_credentials": "REFUSED (proxy credentials unreadable)",
+                    "proxy_config": "REFUSED (proxy configuration)"}.get(e.cause, "REFUSED (not the home country)")  # fmt: skip
+            _emit_card(job, card_info, polite, name, what)  # line 1 of the log
             runlog.LOG.warning(
-                "egress preflight refused: %s", e, extra={"event": "preflight", "reason": "egress_refused"}
-            )
+                "%s: %s", "egress preflight refused" if e.cause == "egress" else "refusing to start", e,
+                extra={"event": "preflight", "reason": "egress_refused" if e.cause == "egress" else e.cause},
+            )  # fmt: skip
             job.doc["status"] = "stopped"  # resumable once the network is fixed
             _count(job, counts)  # the trace request(s), zero to the site
             job.save()

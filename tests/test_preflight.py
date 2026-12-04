@@ -18,6 +18,7 @@ import pathlib
 import pytest
 from conftest import FIXTURES
 from test_approvals import operator_key  # noqa: F401
+from test_proxy_login import secret_cli
 from test_refresh import make_pipeline
 
 from scrape_harness import approvals, contracts, crawl, egress, pipeline, refresh
@@ -204,7 +205,12 @@ def test_egress_only_behind_its_flag(chain, capsys, monkeypatch, egress_spy):
     assert "ip=" not in json.dumps(d)
 
 
-def test_egress_with_several_proxies_waits_for_the_plan_pick(chain, capsys, egress_spy):
+def test_egress_with_several_proxies_waits_for_the_plan_pick(
+    chain, capsys, egress_spy, monkeypatch, tmp_path
+):
+    monkeypatch.setenv(
+        "EX_SECRET_CLI", str(secret_cli(tmp_path))
+    )  # the login is readable; egress is under test
     p = pipeline.locate()
     p.write_text(p.read_text().replace("[crawl.refresh]", '[crawl.proxy]\nurls = ["http://p1.example.invalid:8080", '
                  '"http://p2.example.invalid:8080"]\nuser_secret = "test-user"\npassword_secret = "test-pass"\n\n'

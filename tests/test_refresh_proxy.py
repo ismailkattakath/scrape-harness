@@ -9,12 +9,22 @@ from datetime import UTC, datetime
 
 import pytest
 from test_approvals import networked, operator_key, runs  # noqa: F401
+from test_proxy_login import secret_cli
 from test_refresh import chain, plan  # noqa: F401
 
-from scrape_harness import approvals, pipeline, refresh, store
+from scrape_harness import approvals, pipeline, proxy, refresh, store
 from scrape_harness.cli import main
 
 P1, P2 = "http://p1.example.invalid:8080", "http://p2.example.invalid:8080"
+
+
+@pytest.fixture(autouse=True)
+def readable_login(monkeypatch, tmp_path):
+    """A refresh reads the proxy login offline before it plans: here every item is there (what is under test is
+    the proxy pick and its signature, not the Keychain; test_proxy_login covers a missing item)."""
+    monkeypatch.setenv("EX_SECRET_CLI", str(secret_cli(tmp_path)))
+    yield
+    proxy._CACHE.clear()
 
 
 def with_proxies(*urls, choice="round_robin"):
@@ -141,6 +151,15 @@ def test_one_proxy_and_a_flag_that_keeps_it_plans_as_without(chain, frozen, caps
     with_proxies(P1)
     assert planned(capsys, "--proxy-only", "p1.")[1] == OLD_REFRESH_HASHES["one proxy"][1]
     assert planned(capsys, "--proxy-exclude", "p2.")[1] == OLD_REFRESH_HASHES["one proxy"][1]
+
+
+def test_a_refresh_whose_proxy_login_cannot_be_read_plans_nothing(chain, capsys, monkeypatch, tmp_path):  # noqa: F811
+    with_proxies(P1)
+    monkeypatch.setenv("EX_SECRET_CLI", str(secret_cli(tmp_path, missing=("test-pass",))))
+    capsys.readouterr()
+    assert main(["refresh"]) == 2
+    out, err = capsys.readouterr()
+    assert out == "" and "test-pass" in err and "nothing was planned" in err and "approve" not in err
 
 
 # ── a live approval, and a resume ─────────────────────────────────────────────────────────────

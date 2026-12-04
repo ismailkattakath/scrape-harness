@@ -58,6 +58,15 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Added
 
+- The proxy login is checked before anything is approved, and a failure to read it is reported as what it
+  is. `<cli> preflight <command>` reads `[crawl.proxy]`'s `user_secret` and `password_secret` offline
+  through `secret exec`, one `proxy_login` row per item (ok or missing, with the reason, never a value). A
+  missing item exits 2, names that item, and `--plan` and `refresh` refuse the same way before any plan is
+  saved. Both items are read together first (one Keychain prompt); only if that fails is each read alone,
+  to name the missing one. At run time, an unreadable login is `proxy.ProxyCredentialsError`. It stops with
+  exit 8 and its own message ("proxy credentials unreadable: Keychain item '…' could not be read …"), the
+  live-log reason `proxy_credentials`, and the card "REFUSED (proxy credentials unreadable)". No trace
+  request is sent, none is counted, and it is never retried as a network fault.
 - The egress preflight retries ONCE on a cold tunnel. When the first trace request fails to CONNECT
   (refused, reset, timed out, the proxy's CONNECT failed, or the connection dropped mid TLS handshake), it
   waits `egress.RETRY_WAIT_S` (20 s, longer than WireGuard's 15 s handshake give-up) and asks the same proxy
