@@ -90,11 +90,8 @@ def region_doc(regions: list[str]) -> dict:
     return {"region": regions[0]} if len(regions) == 1 else {"regions": sorted(regions)}
 
 
-def signed_regions(doc: dict) -> list[str] | None:
-    """The region set a plan, bounds or run doc signed (region_doc's inverse); None when it signed none."""
-    if doc.get("regions"):
-        return sorted(doc["regions"])
-    return [doc["region"]] if doc.get("region") else None
+# region_doc's inverse lives once, in approvals (which checks a step's region against its bounds).
+signed_regions = approvals.signed_regions
 
 
 def default_rate() -> float:
