@@ -111,7 +111,7 @@ class Pipeline:
     commands: tuple[str, ...] = ()  # "module:function", each adds subcommands
     claude_allow: tuple[str, ...] = ()  # the consumer's own permission allow rules
     block_extensions: tuple[str, ...] | None = None  # [crawl]; None = browser.BLOCK_DEFAULT
-    proxy: dict | None = None  # [crawl] proxy {url, user_secret, password_secret}
+    proxy: dict | None = None  # [crawl] proxy {url | urls, choice?, user_secret?, password_secret?}
     image_mode: str | None = None  # [crawl] image_mode: answer (default) | block
     image_placeholder: tuple[int, int] | None = None  # [crawl] image_placeholder = [w, h]
     refresh: tuple[RefreshStep, ...] = ()  # [crawl.refresh].steps; () = no `<cli> refresh` chain

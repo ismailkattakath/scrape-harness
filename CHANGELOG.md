@@ -180,6 +180,10 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Changed
 
+- `[crawl.proxy]` credentials are optional: `user_secret` and `password_secret`, both or neither.
+  With neither, the proxy is used auth-less: no `secret exec`, no Keychain prompt, no credentials in
+  the proxy URL or the browser's proxy config, and no `proxy_login` preflight rows. Exactly one is a
+  config error (the schema's `dependentRequired` on load, `ProxyConfigError` in `proxy.proxy_set`).
 - `claude-settings` no longer writes `"env": {"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"}` into a
   consumer's `.claude/settings.json`. The operator's global Claude Code settings now set it for
   every session, so the per-repo key was a second copy of the same fact. A test asserts the `env`

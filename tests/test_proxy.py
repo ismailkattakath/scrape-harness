@@ -221,6 +221,114 @@ def test_chromium_is_told_to_resolve_nothing_but_the_proxy(proxied):
     )
 
 
+# ── an auth-less proxy: the URL alone, nothing read from the Keychain ─────────────────────────────────
+@pytest.fixture
+def authless(data_dir, tmp_path_factory, monkeypatch, loopback_only):
+    """[crawl.proxy] with a url and NO login, in front of a fake proxy that wants none. The `secret` CLI here
+    records its argv and fails, so any Keychain read shows (argv log) and breaks the run."""
+    tmp_path = tmp_path_factory.mktemp("no-keychain")
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    fp = FakeProxy(None, None, ("127.0.0.1", srv.server_port))
+    port = fp.start()
+    argv_log = tmp_path / "secret-argv.json"
+    cli = tmp_path / "secret"
+    cli.write_text(
+        f"#!{sys.executable}\nimport json, sys\n"
+        f"open({str(argv_log)!r}, 'a').write(json.dumps(sys.argv[1:]) + '\\n')\nsys.exit(1)\n"
+    )
+    cli.chmod(0o755)
+    monkeypatch.setenv("EX_SECRET_CLI", str(cli))
+    monkeypatch.setenv("EX_EGRESS_TRACE_URL", "http://trace.invalid/cdn-cgi/trace")
+    real = pipeline.current()
+    cfg = {"url": f"http://127.0.0.1:{port}"}
+    monkeypatch.setattr(pipeline, "current", lambda: dataclasses.replace(real, proxy=cfg))
+    netlog = tmp_path / "netlog.json"
+    launch = browser.launch_options
+    monkeypatch.setattr(
+        browser,
+        "launch_options",
+        lambda: (
+            (o := launch())
+            | {"args": [*o["args"], f"--log-net-log={netlog}", "--net-log-capture-mode=Default"]}
+        ),
+    )
+    proxy._CACHE.clear()
+    yield type("A", (), {"proxy": fp, "port": port, "argv_log": argv_log, "netlog": netlog})
+    fp.stop()
+    srv.shutdown()
+    proxy._CACHE.clear()
+    runlog._SECRETS.clear()
+
+
+def test_an_authless_proxy_hands_out_no_credentials_and_reads_no_keychain(authless):
+    px = proxy.config()
+    assert px is not None and not px.authenticated
+    assert proxy.url_with_credentials(px) == f"http://127.0.0.1:{authless.port}"  # no userinfo at all
+    assert proxy.playwright(px) == {
+        "server": f"http://127.0.0.1:{authless.port}"
+    }  # no username/password keys
+    assert proxy.login_items() == {}  # preflight: no proxy_login rows, nothing to read
+    with pytest.raises(proxy.ProxyError, match="auth-less"):
+        proxy.credentials(px)  # a caller asking is a bug, refused before any `secret exec`
+    assert not authless.argv_log.exists()  # the secret reader was never invoked
+
+
+@pytest.mark.parametrize("variant", ["http", "desktop"])
+def test_an_authless_proxied_run_goes_through_the_proxy_and_never_reads_the_keychain(
+    authless, data_dir, variant
+):
+    done = []
+    job = crawl.Run.new("crawl-lists", variant, "example.invalid")
+    crawl.run(job, site_source(), lambda m, res: done.append((res.url, res.status)), FAST, [
+        {"url": LIST, "kind": "list", "meta": {"page": 1}}
+    ])  # fmt: skip
+    assert done == [(LIST, 200)]
+    seen = set(authless.proxy.seen)
+    assert {("absolute", "trace.invalid"), ("absolute", "www.example.invalid")} <= seen
+    assert all(host.endswith(".invalid") for _, host in seen)  # still by NAME: no client resolved one
+    assert job.doc["egress"]["loc"] == "CA"
+    assert job.doc["card"]["triggered_by"]["proxy"] == f"127.0.0.1:{authless.port}"
+    assert authless.proxy.auth_headers and not any(authless.proxy.auth_headers)  # no Proxy-Authorization sent
+    if variant == "desktop":
+        assert not {h for h in resolver_hosts(authless.netlog) if "example.invalid" in h}
+    assert not authless.argv_log.exists()  # the secret reader was never invoked
+
+
+@pytest.mark.parametrize("given", ["user_secret", "password_secret"])
+def test_half_a_login_is_a_config_error_never_an_authless_guess(given, monkeypatch, tmp_path):
+    absent = "password_secret" if given == "user_secret" else "user_secret"
+    cfg = {"url": "http://127.0.0.1:19", given: "proxy:x:item"}
+    real = pipeline.current()
+    monkeypatch.setattr(pipeline, "current", lambda: dataclasses.replace(real, proxy=cfg))
+    argv_log = tmp_path / "secret-argv.json"
+    cli = tmp_path / "secret"
+    cli.write_text(f"#!{sys.executable}\nopen({str(argv_log)!r}, 'a').write('called')\n")
+    cli.chmod(0o755)
+    monkeypatch.setenv("EX_SECRET_CLI", str(cli))
+    for call in (proxy.proxy_set, proxy.config, proxy.current, proxy.login_items):
+        # current() too: a half login must not be swallowed into "no proxy" (an unproxied browser)
+        with pytest.raises(proxy.ProxyConfigError, match=f"sets {given} but not {absent}"):
+            call()
+    assert not argv_log.exists()
+    # the schema refuses it on load as well, and takes the url-only shape
+    errs = contracts.errors("pipeline.v1", {"crawl": {"proxy": cfg}})
+    assert [e for e in errs if e.startswith("crawl/proxy")], errs
+    for ok in ({"url": "http://h.example:8080"}, {"urls": ["http://a.example:8080"], "choice": "random"}):
+        assert not [
+            e for e in contracts.errors("pipeline.v1", {"crawl": {"proxy": ok}}) if e.startswith("crawl")
+        ]
+
+
+def test_a_credentialed_proxy_is_authenticated(proxied):
+    px = proxy.config()
+    assert px.authenticated and (px.user_secret, px.password_secret) == (
+        "test:proxy:user",
+        "test:proxy:password",
+    )
+    assert set(proxy.playwright(px)) == {"server", "username", "password"}
+
+
 # ── several proxies, ONE per run ────────────────────────────────────────────────────────────────────
 DEAD = ("http://127.0.0.1:19", "http://127.0.0.1:29")  # nothing listens: a run that used one fails
 ONE_LIST = [{"url": LIST, "kind": "list", "meta": {"page": 1}}]
