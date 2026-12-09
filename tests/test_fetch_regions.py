@@ -4,6 +4,7 @@ region as before; the revisit lane is pooled under the one rho cap. One region p
 Signed as `regions` (sorted) for several, `region` for one; the card shows the per-region split."""
 
 import json
+from datetime import UTC, datetime
 
 import pytest
 from test_fetch_region import B_IDS, two_regions  # noqa: F401 - fixture
@@ -89,7 +90,10 @@ def test_two_regions_share_one_budget_and_the_card_shows_the_split(two_regions, 
     )
 
 
-def test_the_plan_signs_the_sorted_region_set(two_regions, capsys):  # noqa: F811
+def test_the_plan_signs_the_sorted_region_set(two_regions, capsys, monkeypatch):  # noqa: F811
+    # the plan signs as_of to the second: one plan time, or a second boundary moves the hash
+    t0 = datetime.now(UTC)
+    monkeypatch.setattr(cli, "_now", lambda: t0)
     capsys.readouterr()
     assert main(["fetch-ads", "--driver", "browser", "--plan", "--region", "sample-region",
                  "--region", "other-region"]) == 0  # fmt: skip
