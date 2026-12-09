@@ -147,12 +147,19 @@
           '';
           nativeCheckInputs = [
             pkgs.python3Packages.pytestCheckHook
+            pkgs.python3Packages.pytest-xdist # -n auto below: the suite was CI's critical path run serially
             pkgs.git # test_data_dir_inside_a_repo_is_refused runs `git init`
             pkgs.python3Packages.wcwidth # the run-card width test measures with it, not with rich
             pkgs.python3Packages.hypothesis # property tests of the ad selector (tests/test_select_ads.py)
             pkgs.python3Packages.trustme # tests/test_trackers.py's local HTTPS server: a cert made at run time
             pkgs.openssh # ssh-keygen -Y sign/verify: the approval signatures
             pkgs.nodejs # drives plugin/workflows/plan-pipeline.js with mocked agents (tests/test_workflow.py)
+          ];
+          # one worker per core (4 on the GitHub runners); every test already has its own tmp_path roots
+          # (tests/conftest.py isolated_roots), so the suite holds no cross-test state to serialise.
+          pytestFlags = [
+            "-n"
+            "auto"
           ];
           makeWrapperArgs = wrapperArgsFor {
             inherit pkgs consumer;
@@ -171,6 +178,7 @@
           pyDepsFor pkgs ps
           ++ [
             ps.pytest
+            ps.pytest-xdist # `pytest -n auto`, as the package build runs it
             ps.wcwidth
             ps.hypothesis
             ps.trustme
