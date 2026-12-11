@@ -67,7 +67,7 @@ def planned(capsys, *opts):
 
 # ── the frozen signed surface: a refresh plan without the flags hashes as recorded ───────────────
 
-# Computed from origin/main 1be586e (before the flags existed), in a `git archive` copy, with this file's
+# Computed from origin/main 8acbd70 (before the flags existed), in a `git archive` copy, with this file's
 # fixtures and clock. A change that moves one of these breaks every pending approval of such a plan (exit 10).
 # Re-recorded 2026-12-03 for SyncPolicy.lanes select_ads.v5 (--pages bands, --stratify none): the bounds sign
 # the fetch-ads step's policy digest, and a lanes bump moves it BY DESIGN (no old signature covers new rules).

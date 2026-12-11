@@ -1,7 +1,7 @@
 # SH-0001: scrape-harness is dual-use; it stays public, with its safeguards on by default
 
 - **Status:** accepted
-- **Date:** 2026-12-03
+- **Date:** 2026-12-03; amended 2026-12-10 (D5 superseded: history rewritten)
 - **Deciders:** the operator (decision D5)
 - **Format:** [MADR](https://adr.github.io/madr/). This repository's own series is `SH-NNNN`. The
   `ADR-00NN` numbers in code comments refer to the first consumer's records, not to this series.
@@ -56,11 +56,16 @@ On 2026-12-03 the operator had three products assessed on Apify. All three were 
   governance.
 - **A per-site data product built on this engine.** Its misuse risks are not acceptable for the operator.
 
-### History is not rewritten
+### History was rewritten (2026-12-10; supersedes D5)
 
-- Earlier commits name the first consumer, a private repository since 2026-12-03.
-- The operator chose not to scrub history (D5).
-- The current tree carries no such name, and `checks.no-consumer-names` keeps it that way.
+- On 2026-12-03 the operator chose not to scrub history (D5). On 2026-12-10 the operator reversed it.
+- The full history was rewritten on 2026-12-10, every commit and every branch. Each private consumer
+  name and operator session name in file content and commit messages became a neutral placeholder.
+  Commit SHAs changed, and the SHAs cited in this tree were remapped.
+- `checks.no-consumer-names` keeps such names out of the tree. `.ci-land/check` keeps them out of the
+  commit messages being landed. Both read one pattern (`privateNames` in `flake.nix`).
+- The rewrite cannot reach GitHub's read-only pull-request refs, cached commit views, forks or other
+  clones. A GitHub Support request covers the first two.
 
 ## Consequences
 
@@ -68,7 +73,8 @@ On 2026-12-03 the operator had three products assessed on Apify. All three were 
   default. The posture is written down where reusers look.
 - **Bad:** a determined reuser can still fork the code and remove any safeguard. This ADR documents the
   posture; it does not enforce it outside this repository.
-- **Old commits:** they remain readable by anyone with the history.
+- **Old commits:** since the 2026-12-10 rewrite, the branch history carries no consumer name. Copies made
+  before then (clones, forks, GitHub's pull-request refs) still do.
 
 ## Alternatives considered
 
@@ -76,4 +82,4 @@ On 2026-12-03 the operator had three products assessed on Apify. All three were 
 |---|---|
 | Make scrape-harness private too | It is a generic engine with no site specifics. Its safeguards are better as public prior art than hidden. |
 | Strip the misusable parts (walks, gone detection, ledger) | They are the engine's purpose: they keep revisits few and avoid re-fetching dead pages. That serves politeness. |
-| Rewrite history to remove the consumer's name | The operator's choice was not to (D5). |
+| Keep history as it was (D5, 2026-12-03) | Superseded on 2026-12-10: the operator chose a full rewrite, so that no branch keeps the name. |
