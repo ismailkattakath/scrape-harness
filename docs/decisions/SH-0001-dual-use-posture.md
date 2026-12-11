@@ -56,6 +56,8 @@ On 2026-12-03 the operator had three products assessed on Apify. All three were 
   governance.
 - **A per-site data product built on this engine.** Its misuse risks are not acceptable for the operator.
 
+Update 2026-12-11: generic Actors built in kattakath/nix-apify may reach the Store behind its publish gate (NA-0001); the per-site personal-data kill and adult-domain ban here stand.
+
 ### History was rewritten (2026-12-10; supersedes D5)
 
 - On 2026-12-03 the operator chose not to scrub history (D5). On 2026-12-10 the operator reversed it.
