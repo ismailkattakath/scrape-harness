@@ -4,6 +4,7 @@
 #   nix run              → the consumer's CLI (packages.default; named by pipeline.toml [consumer].cli)
 #   nix run .#env-doctor → which catalogued env vars are set (NAMES only, never values)
 #   nix run .#leak-gate  → gitleaks + forbidden-literal grep over unpushed commits; run before push
+#   nix run .#message-gate → refuse commit messages that name a private consumer or a session (.ci-land/check)
 #   nix fmt              → treefmt (nixfmt + ruff format)
 #   nix flake check      → package build (runs pytest, incl. hook tests), ruff, schema gates,
 #                          formatting, toolchain-complete, the generated-file drift checks (files:<path>)
@@ -46,6 +47,17 @@
     }:
     let
       inherit (nixpkgs) lib;
+
+      # The names this PUBLIC repo must never carry: a private consumer's (its repo, its CLI, its old
+      # name) and an operator session's (`<user>-NN`). ONE source for the tree check
+      # (checks.no-consumer-names) and the commit-message gate (packages.message-gate, run by
+      # .ci-land/check before every landing). Split strings, so this file never matches itself.
+      privateNames = lib.concatStringsSep "|" [
+        ("listing" + "[-_ ]?lens")
+        ("l" + "lens")
+        ("listing" + "[-_ ]?insights")
+        ("\\b" + "ismail" + "-[0-9]+\\b")
+      ];
 
       # pyproject.toml is the ONE place the version, the CLI entry point and the plug-in entry points
       # are declared; the editable dev package reads them from it instead of restating them.
@@ -392,13 +404,29 @@
                   --rev ${self.shortRev or self.dirtyShortRev or "unknown"} "$@"
               '';
             };
+            # `git log --format=%B <range> | nix run .#message-gate`: refuses (exit 1) when a commit message
+            # names a private consumer or an operator session (privateNames). Counts only, never the line.
+            # .ci-land/check runs it over origin/<default>..HEAD before every landing; a flake check
+            # cannot, because `self` carries no history.
+            message-gate = pkgs.writeShellApplication {
+              name = "message-gate";
+              runtimeInputs = [ pkgs.gnugrep ];
+              text = ''
+                rc=0; n=$(grep -ciE ${lib.escapeShellArg privateNames}) || rc=$?
+                [ "$rc" -le 1 ] || { echo "message-gate: the pattern did not run (grep exit $rc)" >&2; exit 2; }
+                if [ "$n" -gt 0 ]; then
+                  echo "message-gate: $n commit-message line(s) name a private consumer or an operator session; reword them" >&2
+                  exit 1
+                fi
+              '';
+            };
           }
           # the env-loading app wrappers (<cli>, preflight, cli-spec): packages too, so checks build (and
           # shellcheck) them
           // (consumerTools pkgs).appPackages;
 
           apps =
-            lib.genAttrs [ "env-doctor" "leak-gate" "public-gate" "ship" "bench" ] (n: {
+            lib.genAttrs [ "env-doctor" "leak-gate" "public-gate" "ship" "bench" "message-gate" ] (n: {
               type = "app";
               program = lib.getExe self.packages.${pkgs.stdenv.hostPlatform.system}.${n};
               meta.description = "scrape-harness ${n}";
@@ -479,6 +507,20 @@
                     EOF
                   '';
 
+              # GOES RED WHEN: the commit-message gate stops refusing a planted consumer or session name,
+              # or refuses a clean message.
+              message-gate-refuses =
+                pkgs.runCommandLocal "message-gate-refuses"
+                  { nativeBuildInputs = [ self.packages.${system}.message-gate ]; }
+                  ''
+                    printf 'fix: the harness\n\nplain body\n' | message-gate || { echo "a clean message was refused" >&2; exit 1; }
+                    for w in "listing""-lens" "ismail""-04"; do
+                      rc=0; printf 'subject\n\nrequested via %s\n' "$w" | message-gate 2>/dev/null || rc=$?
+                      [ "$rc" = 1 ] || { echo "a planted name was not refused (exit $rc)" >&2; exit 1; }
+                    done
+                    touch "$out"
+                  '';
+
               # GOES RED WHEN: this PUBLIC repo names a private consumer again (its repo, its CLI, its old name),
               # anywhere in the tracked tree (`self`: what a push publishes). Containment, 2026-12-03: the
               # harness points only at its own synthetic example (examples/, example.invalid). The pattern is
@@ -488,11 +530,7 @@
               # word-bounded denylist over the text files of the tree (-I: random bytes can spell a short word).
               no-consumer-names =
                 let
-                  pat = lib.concatStringsSep "|" [
-                    ("listing" + "[-_ ]?lens")
-                    ("l" + "lens")
-                    ("listing" + "[-_ ]?insights")
-                  ];
+                  pat = privateNames;
                   vocab =
                     "\\b("
                     + lib.concatStringsSep "|" [
@@ -522,6 +560,8 @@
                   fi
                   mkdir planted; printf 'see %s\n' "listing""-lens" > planted/x
                   grep -rqiE ${lib.escapeShellArg pat} planted || { echo "no-consumer-names: a planted name was not found" >&2; exit 1; }
+                  printf 'via %s\n' "ismail""-04" > planted/z
+                  grep -qiE ${lib.escapeShellArg pat} planted/z || { echo "no-consumer-names: a planted session name was not found" >&2; exit 1; }
                   printf 'a %s fixture\n' "N""SFW" > planted/y
                   grep -rqiIE ${lib.escapeShellArg vocab} planted/y || { echo "no-consumer-names: a planted word was not found" >&2; exit 1; }
                   touch "$out"

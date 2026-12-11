@@ -10,6 +10,14 @@ The version is the one in `pyproject.toml`.
 
 Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
+### Added
+
+- `nix run .#message-gate` and `.ci-land/check`: before every landing, ci-land runs the gate over the
+  commit messages being pushed. It refuses a message that names a private consumer or an operator
+  session. The tree check could not cover messages, because a flake's source carries no history. Both
+  checks read one pattern (`privateNames` in `flake.nix`), which now covers session names too.
+  `checks.message-gate-refuses` plants both kinds of name.
+
 ### Removed
 
 - Every reference to a private consumer: README, the tutorial, the flake-outputs reference, Nix
