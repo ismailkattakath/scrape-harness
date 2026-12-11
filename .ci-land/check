@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# ci-land step 3 (the repo's own check), run after the rebase and before the leak gates and the push.
+# It scans the MESSAGES of the commits being landed with the flake's message-gate, whose pattern is
+# the same one checks.no-consumer-names applies to the tree (flake.nix `privateNames`). A flake check
+# cannot do this: `self` carries no history. Arguments (the changed files) are unused.
+set -euo pipefail
+def=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)
+git log --format=%B "$def..HEAD" | nix run --quiet "$(git rev-parse --show-toplevel)#message-gate"
