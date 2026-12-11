@@ -174,6 +174,7 @@ Handled before parsing, so not in the tables: `examplesite plan <command> ...` (
 | `--seed` | value |  |  |
 | `--snapshot` | flag |  | save each answered list page (gzip) and a sidecar {status, final_url, ...} under raw/lists/<site>/<crawl_id>/, before any parse or stop; a 404/410 list page is recorded, not a stop |
 | `--source` | value | `example.invalid` |  |
+| `--standing` | value |  | a scheduled run: spend one use of the standing approval whose panel is this exact plan (PANEL_HASH = the plan_hash `--plan` prints), instead of a single-use plan approval |
 | `--start` | value |  | first page in [1, stride]; random from --seed when omitted |
 | `--stride` | value | `1` | every k-th page (1 = census) |
 | `--subcategory` (required) | value |  |  |
@@ -206,6 +207,7 @@ Handled before parsing, so not in the tables: `examplesite plan <command> ...` (
 | `--seed` | value |  | seed of the sample's RNG (required with --sample) |
 | `--select` | `refetch\|recruit` | `refetch` | refetch (default): the refetch rule; recruit: a one-off --sample of ads seen on list cards but never opened (no listing, no snapshot), fetch_reason recruit |
 | `--stale-after-d` | value |  | a stored copy older than D days is due a revisit (default 7) |
+| `--standing` | value |  | a scheduled run: spend one use of the standing approval whose panel is this exact plan (PANEL_HASH = the plan_hash `--plan` prints), instead of a single-use plan approval |
 | `--stratify` | `depth\|none` | `depth` | strata: depth = (subcategory, depth decile), which needs the list page count (refused when no candidate has one, as a census walk's sightings do); none = subcategory only |
 | `--subcategories` | value |  | comma-separated subcategories to sample from (default: all) |
 | `--supersede` | value |  | a NEW run of exactly that stopped fetch-ads run's pending ads (its own plan, approval, proxy) |

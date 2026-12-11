@@ -293,7 +293,7 @@
         "panel_hash": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$",
-          "description": "sha256 of the panel file (advertisers + their ad_ids)."
+          "description": "The panel: sha256 of ONE canonical plan doc, the plan_hash `<cli> <command> ... --plan` prints and saves. A scheduled run (`--standing PANEL_HASH`) rebuilds its plan and is refused unless it hashes to this."
         },
         "site": {
           "type": "string",
