@@ -28,6 +28,7 @@ def bounds(**kw):
         "egress_country": "CA",
         "variants": ["desktop"],
         "max_rate_per_minute": 7,
+        "pacing": {"jitter": True, "adaptive": True},
     }
     return b | kw
 
@@ -41,6 +42,7 @@ def run(**kw):
         "variant": "desktop",
         "rate_per_minute": 7,
         "egress_country": "CA",
+        "pacing": {"jitter": True, "adaptive": True},
     } | kw
 
 
@@ -72,6 +74,8 @@ def test_runs_inside_the_bounds_are_allowed_spaced_and_counted(data_dir):
         ({"variant": "mobile"}, "variant mobile not signed"),
         ({"rate_per_minute": 8}, "rate 8/min > 7"),
         ({"egress_country": "US"}, "egress US is not CA"),
+        ({"pacing": {"jitter": False, "adaptive": True}}, "pacing .* is not the signed"),
+        ({"pacing": None}, "pacing None is not the signed"),
     ],
 )
 def test_a_run_outside_any_bound_is_refused(data_dir, over, msg):
@@ -169,3 +173,42 @@ def test_standing_bounds_names_the_signed_proxy_without_spending_anything(data_d
     assert b["proxy"] == url
     assert approvals.consume_standing(run() | {"proxy": url}, "r", now())["run"] == 1  # still unspent before
     assert approvals.standing_bounds("f" * 64, now()) == []
+
+
+def test_a_standing_approval_signs_pacing_and_refuses_bounds_without_it(data_dir):
+    """Issue #9: the pacing is signed (and said before Touch ID); bounds that omit it, or carry a
+    malformed one, are not signed at all."""
+    a = approvals.approve_standing(bounds())
+    assert a["bounds"]["pacing"] == {"jitter": True, "adaptive": True}
+    (signed,) = [r for r in approvals.chain() if r["kind"] == "standing"]
+    assert signed["bounds"]["pacing"] == {"jitter": True, "adaptive": True} and approvals.verify(signed)
+    from scrape_harness import contracts
+
+    contracts.validate("approval.v2", signed)
+    no_pacing = {k: v for k, v in bounds().items() if k != "pacing"}
+    for bad in (no_pacing, bounds(pacing={"jitter": True}), bounds(pacing={"jitter": 1, "adaptive": True})):
+        with pytest.raises(approvals.NotApproved, match="must sign pacing"):
+            approvals.approve_standing(bad)
+    assert len([r for r in approvals.chain() if r["kind"] == "standing"]) == 1
+
+
+def test_a_scheduled_run_whose_pacing_differs_is_refused(data_dir):
+    approvals.approve_standing(bounds(pacing={"jitter": False, "adaptive": False}))
+    for wrong in ({"jitter": True, "adaptive": False}, {"jitter": False, "adaptive": True}):
+        with pytest.raises(approvals.NotApproved, match="pacing"):
+            approvals.consume_standing(run(pacing=wrong), "r", now())
+    ok = approvals.consume_standing(run(pacing={"jitter": False, "adaptive": False}), "r", now())
+    assert ok["run"] == 1
+
+
+def test_a_standing_approval_signed_before_pacing_stays_valid_with_pacing_unchecked(data_dir):
+    """A ledger line signed before pacing existed has no `pacing` in its bounds: it still verifies and
+    still allows runs, whatever they pace (as consume_bounded treats refresh bounds signed before it)."""
+    legacy = {k: v for k, v in bounds().items() if k != "pacing"}
+    a = approvals._approve_bounds(legacy, "standing", "legacy", approvals.MAX_STANDING, "too long")
+    assert "pacing" not in a["bounds"]
+    from scrape_harness import contracts
+
+    contracts.validate("approval.v2", a)
+    ref = approvals.consume_standing(run(pacing={"jitter": False, "adaptive": False}), "r", now())
+    assert ref["approval_id"] == a["approval_id"] and ref["run"] == 1

@@ -550,12 +550,28 @@ def _approve_bounds(bounds: dict, kind: str, text: str, cap: timedelta, too_long
     return rec
 
 
+def _pacing_words(p: dict) -> str:
+    """The signed pacing in plain words: jitter 0.5-1.5x the base gap, adaptive delay when the site is slow."""
+    return f"jitter {'on' if p['jitter'] else 'OFF'}, adaptive delay {'on' if p['adaptive'] else 'OFF'}"
+
+
 def approve_standing(bounds: dict, stdout=None) -> dict:
-    """Touch ID signs these bounds once. Every scheduled run must then stay inside them (consume_standing)."""
+    """Touch ID signs these bounds once. Every scheduled run must then stay inside them (consume_standing).
+    New bounds must sign `pacing: {jitter, adaptive}`; only ledger lines signed before pacing lack it."""
+    p = bounds.get("pacing")
+    if not (
+        isinstance(p, dict)
+        and set(p) == {"jitter", "adaptive"}
+        and all(isinstance(v, bool) for v in p.values())
+    ):
+        raise NotApproved(
+            f'standing bounds must sign pacing: {{"jitter": true|false, "adaptive": true|false}}; got {p!r}'
+        )
     text = (
         f"STANDING approval for {bounds['site']}: up to {bounds['max_runs']} runs, each at most "
         f"{bounds['max_ad_requests_per_run']} ad pages + {bounds['max_list_pages_per_run']} list pages at "
-        f"{bounds['max_rate_per_minute']}/min, at least {bounds['min_interval_s'] // 3600} h apart, egress "
+        f"{bounds['max_rate_per_minute']}/min ({_pacing_words(p)}), at least "
+        f"{bounds['min_interval_s'] // 3600} h apart, egress "
         f"{bounds['egress_country']}, {bounds['not_before']} to {bounds['expires_at']}, panel {bounds['panel_hash'][:12]}"
     )
     return _approve_bounds(
@@ -615,7 +631,7 @@ def consume_standing(
 ) -> dict:
     """A scheduled run proves it stays inside a valid standing approval, or is refused (exit 10).
 
-    run: {panel_hash, site, ad_requests, list_pages, variant, rate_per_minute, egress_country}. Uses are
+    run: {panel_hash, site, ad_requests, list_pages, variant, rate_per_minute, egress_country, pacing}. Uses are
     counted from the ledger's `used` lines AND the run records naming the approval."""
     now = now or datetime.now(UTC)
     ledger = chain()
@@ -676,6 +692,11 @@ def consume_standing(
             (
                 run.get("proxy") == b.get("proxy"),  # both absent, or the same URL
                 f"proxy {run.get('proxy') or 'none'} is not the signed {b.get('proxy') or 'none'}",
+            ),
+            (
+                "pacing" not in b
+                or run.get("pacing") == b["pacing"],  # bounds signed before pacing: unchecked
+                f"pacing {run.get('pacing')} is not the signed {b.get('pacing')}",
             ),
         ]
         failed = [msg for ok, msg in checks if not ok]
