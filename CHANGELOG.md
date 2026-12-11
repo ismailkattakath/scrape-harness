@@ -30,7 +30,7 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 - `nix run .#bench` had two bugs:
   - **Round 2 could miss its revisit.** `card_changed` needs a sighting strictly after the last fetch, at
     whole-second resolution, and on a fast machine round 2's crawl could share round 1's fetch second.
-    This turned CI red on a98ce35 with revisit 0. The bench now waits for the next whole second between
+    This turned CI red on cf782cd with revisit 0. The bench now waits for the next whole second between
     the rounds.
   - **It undercounted bytes.** The run log's `path` drops the query, so list pages (`?page=N`) were
     sized 0. The bench now adds `?page=N` from the event's `page`.
@@ -513,4 +513,4 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
   history and `nix flake check`, behind one required `gate` check.
 
 [Unreleased]: https://github.com/ismailkattakath/scrape-harness/commits/main
-[0.1.0]: https://github.com/ismailkattakath/scrape-harness/commit/873de43
+[0.1.0]: https://github.com/ismailkattakath/scrape-harness/commit/1313de8

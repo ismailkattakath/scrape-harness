@@ -1,6 +1,6 @@
 {
   "schema": "bench.v1",
-  "rev": "188cb7e",
+  "rev": "01c20f6",
   "measured_at": "2026-12-03T10:56:20Z",
   "platform": "darwin-arm64",
   "fixture": "examples/example_site on example.invalid (tests/fixtures), --driver fixture: offline",
