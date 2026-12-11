@@ -148,6 +148,14 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
   - **Standing approvals too** (issue #9): `approvals standing` refuses bounds without `pacing`, says it
     before Touch ID, and a scheduled run whose pacing differs is refused (exit 10). A standing approval
     signed before this carries no pacing and stays valid, its pacing unchecked, as a refresh's bounds do.
+  - **Spent through the gate:** `crawl-lists` and `fetch-ads` take `--standing PANEL_HASH`, so a scheduled
+    run spends one standing use in `gate()` instead of a plan approval. The panel is one exact plan:
+    `panel_hash` is the plan_hash `--plan` prints, and a run whose rebuilt plan differs is refused (exit 10).
+    A standing use is never refunded, so everything that can refuse comes first: the site's cooldown
+    (exit 6), every bound checked offline (exit 10, not even the egress trace sent), then the egress check
+    (the trace endpoint only, never the site; exit 8). Only then is the use spent, against the measured
+    country. One variant per standing run. A panel suits a plan that rebuilds the same: `--ads-file`, or
+    fixed `--pages`; a rule-selected fetch-ads re-selects and so is refused as another plan.
 - `fetch-ads --sample N [--select recruit] --pages LO..HI` (repeatable) draws only ads whose sighting's list
   page lies in the band(s).
   - **Deterministic:** the draw is seeded, and gives exactly N or says and records the `shortfall`.

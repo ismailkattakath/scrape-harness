@@ -620,7 +620,64 @@ def gate(args: argparse.Namespace, plan_doc: dict, variant_names: list[str]) -> 
         _check_backend(args, v, plan_doc["command"])
     if getattr(args, "refresh_run", None):
         return approvals.consume_bounded(_step_doc(plan_doc), args.refresh_run, plan_doc["command"])
+    if getattr(args, "standing", None):
+        return _consume_standing(args, plan_doc)
     return approvals.consume(approvals.canonical(plan_doc)[1])
+
+
+def _standing_step(args: argparse.Namespace) -> None:
+    """--standing PANEL_HASH: this run is a scheduled re-run of one saved plan; its proxy is the one the
+    standing bounds sign (approvals.standing_bounds), as a refresh step's is the one its bounds sign."""
+    if not getattr(args, "standing", None):
+        return
+    if args.plan:
+        raise SystemExit("--standing never takes --plan: plan once with --plan, sign its hash as the panel")
+    if getattr(args, "refresh_run", None):
+        raise SystemExit("--standing and --refresh-run are two approvals; a run spends exactly one")
+    if getattr(args, "supersede", None):
+        raise SystemExit("--standing never supersedes: a scheduled run re-runs its one signed plan")
+    if signed := approvals.standing_bounds(args.standing):
+        args.kept_proxy = signed[0].get("proxy")
+
+
+def _consume_standing(args: argparse.Namespace, plan_doc: dict) -> dict:
+    """A scheduled run spends one use of a standing approval (approvals.consume_standing), or is refused
+    (exit 10). The panel IS one exact plan: panel_hash is the sha256 of the canonical plan doc, the hash
+    `--plan` prints, so a run whose plan differs in anything is refused. The egress check runs BEFORE the
+    spend (one request to the trace endpoint, never the site): consume_standing checks the MEASURED country,
+    and a refused egress (exit 8) spends nothing. The run's own start checks egress again."""
+    h = approvals.canonical(plan_doc)[1]
+    if h != args.standing:
+        raise approvals.NotApproved(
+            f"this run's plan ({h[:12]}...) is not the panel {args.standing[:12]}...: a standing approval "
+            "covers one exact plan (re-plan, and sign the new hash, to change it)"
+        )
+    if len(plan_doc["variants"]) != 1:
+        raise SystemExit("--standing takes one variant: a standing approval signs one variant per run")
+    # a standing use is never refunded (_refund_if_unsent), so every refusal that can come first does:
+    # the run start's cooldown stop, then every bound offline (a dry check: nothing sent, nothing spent)
+    if until := crawl.cooldown_until(plan_doc["site"]):
+        raise crawl.Stop(
+            crawl.EXIT_COOLDOWN, f"{plan_doc['site']} is cooling down until {until}; not starting"
+        )
+    step = _step_doc(plan_doc)
+    run = {
+        "panel_hash": h,
+        "site": plan_doc["site"],
+        "ad_requests": step["ad_requests"],
+        "list_pages": step["list_pages"],
+        "variant": plan_doc["variants"][0],
+        "rate_per_minute": plan_doc["max_tasks_per_minute"],
+        "egress_country": plan_doc["egress_country"],  # the home country; the trace below measures it
+        "proxy": plan_doc.get("proxy"),
+        "pacing": plan_doc["pacing"],
+    }
+    approvals.consume_standing(run, dry=True)
+    try:
+        trace = egress.preflight()  # returns only when the measured country IS the home country
+    except egress.EgressRefused as e:
+        raise crawl.Stop(crawl.EXIT_EGRESS, f"refusing before the standing approval is spent: {e}") from None
+    return approvals.consume_standing(run | {"egress_country": trace["loc"].upper()})
 
 
 def _deterministic(args: argparse.Namespace) -> None:
@@ -707,6 +764,7 @@ def cmd_crawl_lists(args: argparse.Namespace) -> int:
     _check_pages(args)
     _check_walk(args)
     _refresh_step(args)
+    _standing_step(args)
     if _networked(args, [variant]):
         _deterministic(args)
     approval = gate(
@@ -1323,6 +1381,8 @@ def _superseding(args: argparse.Namespace, statuses: tuple[str, ...] = ("stopped
 def cmd_fetch_ads(args: argparse.Namespace) -> int:
     if getattr(args, "refresh_run", None) and not args.dry_run:
         _refresh_step(args)
+    if not args.dry_run:
+        _standing_step(args)
     if getattr(args, "supersede", None):
         return _fetch_superseding(args)
     pol = policy.from_args(args)
@@ -2225,6 +2285,12 @@ def parser() -> argparse.ArgumentParser:
         metavar="RUN_ID",
         help="internal: run as one step of `<cli> refresh` RUN_ID, under its bounded approval (the runner adds it)",
     )
+    c.add_argument(
+        "--standing",
+        metavar="PANEL_HASH",
+        help="a scheduled run: spend one use of the standing approval whose panel is this exact plan "
+        "(PANEL_HASH = the plan_hash `--plan` prints), instead of a single-use plan approval",
+    )
     c.set_defaults(fn=cmd_crawl_lists)
 
     f = sub.add_parser("fetch-ads", help="GET ad pages the refetch rule selects -> listings.jsonl")
@@ -2304,6 +2370,12 @@ def parser() -> argparse.ArgumentParser:
         "--refresh-run",
         metavar="RUN_ID",
         help="internal: run as one step of `<cli> refresh` RUN_ID, under its bounded approval (the runner adds it)",
+    )
+    f.add_argument(
+        "--standing",
+        metavar="PANEL_HASH",
+        help="a scheduled run: spend one use of the standing approval whose panel is this exact plan "
+        "(PANEL_HASH = the plan_hash `--plan` prints), instead of a single-use plan approval",
     )
     f.set_defaults(fn=cmd_fetch_ads)
 

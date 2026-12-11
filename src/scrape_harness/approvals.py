@@ -25,7 +25,8 @@ line's signature covers its `prev`, so it cannot be moved either. A `used` line 
 (forging one can only burn an approval, never grant one). Older approval.v1 lines are never honoured.
 
 Line kinds. Signed (they GRANT authority): `approved` (one exact plan, once), `standing` (bounds for
-scheduled panel runs, up to 90 days) and `bounded` (ONE `<cli> refresh` chain: one signature over the
+scheduled panel runs, up to 90 days; the panel is ONE saved plan, panel_hash = its plan_hash, and a run
+spends it with `crawl-lists|fetch-ads --standing PANEL_HASH` through cli.gate) and `bounded` (ONE `<cli> refresh` chain: one signature over the
 refresh's bounds — site, egress, proxy, variants, backends, rate, concurrency, the exact crawl-lists
 argument sets (one per crawl-lists step, each crawled once per refresh run), the most list pages and ad requests, the allowed fetch reasons, the step names — for at most
 24 h; its plan_hash is the sha256 of the bounds, which are also the saved plan). Unsigned (they can only
