@@ -145,7 +145,9 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
   - **Re-recorded:** every plan hash moves (the list-walk and refresh frozen hashes are re-recorded), so any
     earlier approval needs a re-plan. The e2e golden moved too: only its run docs and logs (the card's
     `scale.pacing`); every data file is unchanged.
-  - **Not covered:** standing approvals do not sign pacing yet (tracked: issue #9).
+  - **Standing approvals too** (issue #9): `approvals standing` refuses bounds without `pacing`, says it
+    before Touch ID, and a scheduled run whose pacing differs is refused (exit 10). A standing approval
+    signed before this carries no pacing and stays valid, its pacing unchecked, as a refresh's bounds do.
 - `fetch-ads --sample N [--select recruit] --pages LO..HI` (repeatable) draws only ads whose sighting's list
   page lies in the band(s).
   - **Deterministic:** the draw is seeded, and gives exactly N or says and records the `shortfall`.
