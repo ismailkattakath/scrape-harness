@@ -59,6 +59,70 @@
         ("\\b" + "ismail" + "-[0-9]+\\b")
       ];
 
+      # docs/decisions/SH-0001: a small word-bounded denylist of adult-domain vocabulary, for the text
+      # files of a public tree (lib.adultVocab, used by namesGate). Split strings, so this file never
+      # matches itself.
+      adultVocab =
+        "\\b("
+        + lib.concatStringsSep "|" [
+          ("esc" + "orts?")
+          ("x" + "xx")
+          ("ns" + "fw")
+          ("ero" + "tic")
+          ("por" + "n")
+          ("only" + "fans")
+          ("sex" + "[ -]?work(ers?)?")
+          ("hoo" + "kers?")
+          ("feti" + "sh")
+          ("cam" + "girls?")
+        ]
+        + ")\\b";
+
+      # lib.namesGate: a derivation that fails when `src` (a public tree) names a private name
+      # (`privateNames`, an ERE; null skips that grep) or carries adultVocab (text files only, -I: random
+      # bytes can spell a short word). It prints file:line only, never the line. Planted-violation proofs
+      # show each grep can fail: one vocab word always, and each `planted` sample (which must match
+      # `privateNames`) when given.
+      namesGateFor =
+        {
+          pkgs,
+          src,
+          privateNames ? null,
+          planted ? [ ],
+        }:
+        pkgs.runCommandLocal "no-consumer-names" { nativeBuildInputs = [ pkgs.gnugrep ]; } (
+          lib.optionalString (privateNames != null) ''
+            rc=0; grep -rniE ${lib.escapeShellArg privateNames} ${src} > hits || rc=$?
+            [ "$rc" -le 1 ] || { echo "no-consumer-names: the names pattern did not run (grep exit $rc)" >&2; exit 2; }
+            if [ "$rc" -eq 0 ]; then
+              echo "no-consumer-names: a private consumer is named in this public repo (file:line):" >&2
+              cut -d: -f1-2 hits | sed 's|${src}/||' >&2
+              exit 1
+            fi
+          ''
+          + ''
+            rc=0; grep -rniIE ${lib.escapeShellArg adultVocab} ${src} > hits || rc=$?
+            [ "$rc" -le 1 ] || { echo "no-consumer-names: the vocabulary pattern did not run (grep exit $rc)" >&2; exit 2; }
+            if [ "$rc" -eq 0 ]; then
+              echo "no-consumer-names: adult-domain vocabulary in this repo (file:line; SH-0001):" >&2
+              cut -d: -f1-2 hits | sed 's|${src}/||' >&2
+              exit 1
+            fi
+            mkdir planted
+            printf 'a %s fixture\n' "N""SFW" > planted/y
+            grep -qiIE ${lib.escapeShellArg adultVocab} planted/y || { echo "no-consumer-names: a planted word was not found" >&2; exit 1; }
+          ''
+          + lib.optionalString (privateNames != null) (
+            lib.concatMapStrings (s: ''
+              printf 'see %s\n' ${lib.escapeShellArg s} > planted/x
+              grep -qiE ${lib.escapeShellArg privateNames} planted/x || { echo "no-consumer-names: a planted name was not found" >&2; exit 1; }
+            '') planted
+          )
+          + ''
+            touch "$out"
+          ''
+        );
+
       # pyproject.toml is the ONE place the version, the CLI entry point and the plug-in entry points
       # are declared; the editable dev package reads them from it instead of restating them.
       pyproject = lib.importTOML ./pyproject.toml;
@@ -528,44 +592,15 @@
               # the grep can fail. Commit messages and history are out of its scope.
               # Also (docs/decisions/SH-0001): no adult-domain vocabulary in examples, fixtures or docs: a small
               # word-bounded denylist over the text files of the tree (-I: random bytes can spell a short word).
-              no-consumer-names =
-                let
-                  pat = privateNames;
-                  vocab =
-                    "\\b("
-                    + lib.concatStringsSep "|" [
-                      ("esc" + "orts?")
-                      ("x" + "xx")
-                      ("ns" + "fw")
-                      ("ero" + "tic")
-                      ("por" + "n")
-                      ("only" + "fans")
-                      ("sex" + "[ -]?work(ers?)?")
-                      ("hoo" + "kers?")
-                      ("feti" + "sh")
-                      ("cam" + "girls?")
-                    ]
-                    + ")\\b";
-                in
-                pkgs.runCommandLocal "no-consumer-names" { nativeBuildInputs = [ pkgs.gnugrep ]; } ''
-                  if grep -rniE ${lib.escapeShellArg pat} ${self} > hits; then
-                    echo "no-consumer-names: a private consumer is named in this public repo (file:line):" >&2
-                    cut -d: -f1-2 hits | sed 's|${self}/||' >&2
-                    exit 1
-                  fi
-                  if grep -rniIE ${lib.escapeShellArg vocab} ${self} > hits; then
-                    echo "no-consumer-names: adult-domain vocabulary in this repo (file:line; SH-0001):" >&2
-                    cut -d: -f1-2 hits | sed 's|${self}/||' >&2
-                    exit 1
-                  fi
-                  mkdir planted; printf 'see %s\n' "listing""-lens" > planted/x
-                  grep -rqiE ${lib.escapeShellArg pat} planted || { echo "no-consumer-names: a planted name was not found" >&2; exit 1; }
-                  printf 'via %s\n' "ismail""-04" > planted/z
-                  grep -qiE ${lib.escapeShellArg pat} planted/z || { echo "no-consumer-names: a planted session name was not found" >&2; exit 1; }
-                  printf 'a %s fixture\n' "N""SFW" > planted/y
-                  grep -rqiIE ${lib.escapeShellArg vocab} planted/y || { echo "no-consumer-names: a planted word was not found" >&2; exit 1; }
-                  touch "$out"
-                '';
+              # The gate is lib.namesGate (one copy); this repo passes its own names and planted samples.
+              no-consumer-names = self.lib.namesGate {
+                inherit pkgs privateNames;
+                src = self;
+                planted = [
+                  ("listing" + "-lens")
+                  ("ismail" + "-04")
+                ];
+              };
 
               # GOES RED WHEN: the template's record schemas drift from the example consumer's (one source).
               template-schemas = pkgs.runCommandLocal "template-schemas" { } ''
@@ -1059,6 +1094,10 @@
           #   cliPackage ? null, cliSpecDoc ? null, pipeline ? null } (see nix/consumer.nix). Returns packages
           #   (env-doctor, leak-gate, public-gate, ship), `apps` and `checks` attrsets to merge.
           consumerTools = args: import ./nix/consumer.nix ({ inherit lib; } // args);
+          # the public-repo names gate: the adult-vocabulary ERE, and
+          # { pkgs, src, privateNames ? null, planted ? [ ] } -> a check derivation (see namesGateFor)
+          inherit adultVocab;
+          namesGate = namesGateFor;
         };
 
         # `nix flake init -t <scrape-harness>#default`: a consumer skeleton (flake via lib, a pipeline.toml whose
