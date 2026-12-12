@@ -43,7 +43,7 @@ jobs:
       - uses: ismailkattakath/repo-kit/actions/no-ai-trailer@2c2632e1fd3dd75283568120cfbb94b60dc8eef9 # 2026-12-04
       # `expect` holds a deliberate SECOND copy of the heavy jobs' `if:`. If they drift, gate goes red.
       - if: ${{ !cancelled() }}
-        uses: kattakath/.github/actions/gate@39418bef7087bca062aa4c9faf80eaa9e7b646aa # v1.1.0
+        uses: kattakath/.github/actions/gate@a902bd23874fac263d47e9dd2f70c96dd945ea61 # v1.2.0
         with:
           needs: ${{ toJSON(needs) }}
           expect: >-
@@ -63,7 +63,7 @@ jobs:
     # builds and tests. all-systems-eval first evaluates every output on every declared
     # system, built nowhere (the darwin target included); then each leg builds its own
     # system's checks, the repo-kit drift checks (files:<path>) included.
-    uses: kattakath/.github/.github/workflows/nix-flake-check.yml@39418bef7087bca062aa4c9faf80eaa9e7b646aa # v1.1.0
+    uses: kattakath/.github/.github/workflows/nix-flake-check.yml@a902bd23874fac263d47e9dd2f70c96dd945ea61 # v1.2.0
     with:
       all-systems-eval: true
       timeout-minutes: 60
@@ -86,7 +86,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-      - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
         with:
           name: kattakath
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
