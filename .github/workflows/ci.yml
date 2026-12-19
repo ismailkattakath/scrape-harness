@@ -43,7 +43,7 @@ jobs:
       - uses: ismailkattakath/repo-kit/actions/no-ai-trailer@2c2632e1fd3dd75283568120cfbb94b60dc8eef9 # 2026-12-04
       # `expect` holds a deliberate SECOND copy of the heavy jobs' `if:`. If they drift, gate goes red.
       - if: ${{ !cancelled() }}
-        uses: kattakath/.github/actions/gate@a902bd23874fac263d47e9dd2f70c96dd945ea61 # v1.2.0
+        uses: kattakath/.github/actions/gate@c3ee8525c92805251696f4c38c774cc3fc73054e # v1.2.1
         with:
           needs: ${{ toJSON(needs) }}
           expect: >-
@@ -54,7 +54,7 @@ jobs:
   gitleaks:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true'
     # The ONE shared reusable (kattakath/.github gitleaks.yml).
-    uses: kattakath/.github/.github/workflows/gitleaks.yml@a902bd23874fac263d47e9dd2f70c96dd945ea61 # v1.2.0
+    uses: kattakath/.github/.github/workflows/gitleaks.yml@c3ee8525c92805251696f4c38c774cc3fc73054e # v1.2.1
 
   flake-check:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true'
@@ -63,7 +63,7 @@ jobs:
     # builds and tests. all-systems-eval first evaluates every output on every declared
     # system, built nowhere (the darwin target included); then each leg builds its own
     # system's checks, the repo-kit drift checks (files:<path>) included.
-    uses: kattakath/.github/.github/workflows/nix-flake-check.yml@a902bd23874fac263d47e9dd2f70c96dd945ea61 # v1.2.0
+    uses: kattakath/.github/.github/workflows/nix-flake-check.yml@c3ee8525c92805251696f4c38c774cc3fc73054e # v1.2.1
     with:
       all-systems-eval: true
       timeout-minutes: 60
