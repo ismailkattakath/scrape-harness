@@ -510,8 +510,8 @@ rec {
         printf '%s\n' "$tree" | cut -d: -f1-2 >&2
         hits=1
       fi
-      # grep -c into a variable, never -q and never >/dev/null (GNU grep treats a /dev/null stdout like -q):
-      # stopping at the first match kills the writer with SIGPIPE (141), and pipefail turned that HIT into
+      # grep -c into a variable, never -q: -q stops at the first match, which kills the writer with
+      # SIGPIPE (141), and pipefail turned that HIT into
       # a non-zero pipeline that read as clean. -c reads to EOF; rc 0 is a hit, 1 none, and anything else
       # (grep, perl or git failing) fails CLOSED. Only the count is kept, never a line.
       rc=0; _n="$(git log -p --format='%an %ae%n%B' "$range" | strip | grep -c -i -F -f "$pat")" || rc=$?
