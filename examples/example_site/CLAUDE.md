@@ -12,9 +12,9 @@ consumer's own.
 
 | When the user says / asks ... | Use | Network |
 |---|---|---|
-| when a hypothesis in the findings register needs (re)testing against a computed summary | agent `scrape-harness:analyst` |  |
+| when a hypothesis needs (re)testing against a summary | agent `scrape-harness:analyst` |  |
 | when a run stops, a field goes missing, or the operator asks for a pipeline change | agent `scrape-harness:pipeline-engineer` |  |
-| when a crawl-lists / fetch-ads / ab run is started and someone must keep an eye on it | agent `scrape-harness:run-steward` |  |
+| when a crawl-lists / fetch-ads / ab run is started | agent `scrape-harness:run-steward` |  |
 | when the operator says "approve it" or "I'll do the Touch ID", asks "which tunnel" or says "use the <city> tunnel" or "use another tunnel", before any crawl-lists / fetch-ads / ab / refresh / crawl resume that is not offline, and when a run refused with exit 10 | skill `scrape-harness:runbook-approve` |  |
 | when the operator asks to update, refresh or sync the data or the listings ("sync", "sync the listings", "update the data", "refresh", "pull new listings", "get new ads", "pull new ads"), or asks for the latest data from the site, and the project's pipeline declares [crawl.refresh] | skill `scrape-harness:runbook-refresh` |  |
 | when the operator says "re-parse without new views" or "re-extract it", when parsed listings miss a field, a parser changed, or someone proposes re-crawling to pick up new data | skill `scrape-harness:runbook-reparse` |  |
