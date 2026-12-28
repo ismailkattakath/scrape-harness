@@ -10,15 +10,13 @@ The version is the one in `pyproject.toml`.
 
 Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
-### Added
-
-- `nix run .#message-gate` and `.ci-land/check`: before every landing, ci-land runs the gate over the
-  commit messages being pushed. It refuses a message that names a private consumer or an operator
-  session. The tree check could not cover messages, because a flake's source carries no history. Both
-  checks read one pattern (`privateNames` in `flake.nix`), which now covers session names too.
-  `checks.message-gate-refuses` plants both kinds of name.
-
 ### Removed
+
+- `privateNames` in `flake.nix`, `nix run .#message-gate`, `checks.message-gate-refuses` and
+  `.ci-land/check`. A private-names pattern in a public tree publishes the names it guards, even as
+  split strings. The names now live in the operator's ci-land literals file, outside every repo. ci-land's
+  leak gates already refuse a landing whose added lines or commit messages match one, so this is one list,
+  not two. `checks.no-consumer-names` keeps its adult-vocabulary half.
 
 - Every reference to a private consumer: README, the tutorial, the flake-outputs reference, Nix
   comments, `pyproject.toml` and two test docstrings. The docs point at the harness's own synthetic
@@ -27,6 +25,9 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Fixed
 
+- `nix run .#leak-gate` could miss a literal in the history. `grep -q` stopped at the first match, `git
+  log` then died of SIGPIPE, and pipefail read the hit as clean. The scan now counts to EOF and fails
+  closed on any other error. `checks.leak-gate-allow` plants a history-only literal ahead of a large log.
 - `nix run .#bench` had two bugs:
   - **Round 2 could miss its revisit.** `card_changed` needs a sighting strictly after the last fetch, at
     whole-second resolution, and on a fast machine round 2's crawl could share round 1's fetch second.

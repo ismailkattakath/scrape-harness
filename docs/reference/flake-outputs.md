@@ -9,9 +9,8 @@
 | `apps.env-doctor`, `apps.leak-gate`, `apps.public-gate`, `apps.ship` | the consumer tools |
 | `apps.examplesite`, `apps.preflight`, `apps.cli-spec` | the CLI with the checkout's env files loaded (see below) |
 | `apps.bench` | one offline benchmark of the built example CLI on its synthetic fixture site: a `bench.v1` JSON of peak RSS, bytes per page, results per request and change rate (`checks.bench` runs it in the sandbox) |
-| `apps.message-gate` | refuses commit messages (on stdin) that name a private consumer or an operator session, with the pattern `checks.no-consumer-names` applies to the tree; `.ci-land/check` runs it over the commits being landed (`checks.message-gate-refuses` plants both kinds) |
 | `apps.refresh` | the one update of the data, `<cli> refresh` end to end (see below) |
-| `lib` | for a consumer flake (`nix eval .#lib --apply builtins.attrNames` lists them); `consumerTools` is below; `namesGate { pkgs, src, privateNames ? null, planted ? [ ] }` is the public-repo names gate `checks.no-consumer-names` runs (file:line only), over `adultVocab` and an optional private-names pattern |
+| `lib` | for a consumer flake (`nix eval .#lib --apply builtins.attrNames` lists them); `consumerTools` is below; `namesGate { pkgs, src, privateNames ? null, planted ? [ ] }` is the public-repo names gate (file:line only), over `adultVocab` and an optional private-names pattern; `checks.no-consumer-names` runs it over `adultVocab` only, since a private-names pattern in a public tree would publish the names |
 | `templates.default` | the consumer skeleton |
 | `checks` | every gate, run by `nix flake check`: the package (pytest runs inside it), lint and formatting, the CLI smoke, the schema, template and drift gates |
 

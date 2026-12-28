@@ -42,8 +42,8 @@ Document the posture here.
   vocabulary (widgets).
 - `checks.no-consumer-names` also fails on a small denylist of adult-domain vocabulary, anywhere in the
   tracked tree.
-- That check also keeps out the names of private consumers. Its patterns are assembled from pieces, so
-  the check does not match itself.
+- The names of private consumers are kept out by ci-land's leak gates, from a list outside the repo
+  (see "History was rewritten" below).
 
 ### A commercial Store Actor: assessed and killed
 
@@ -64,8 +64,10 @@ Update 2026-12-11: generic Actors built in kattakath/nix-apify may reach the Sto
 - The full history was rewritten on 2026-12-10, every commit and every branch. Each private consumer
   name and operator session name in file content and commit messages became a neutral placeholder.
   Commit SHAs changed, and the SHAs cited in this tree were remapped.
-- `checks.no-consumer-names` keeps such names out of the tree. `.ci-land/check` keeps them out of the
-  commit messages being landed. Both read one pattern (`privateNames` in `flake.nix`).
+- The names themselves are not in this tree, because a pattern here would publish them. Since
+  2026-12-28 they live in the operator's ci-land literals file, outside every repo. ci-land's leak gates
+  refuse a landing whose added lines or commit messages match one. `checks.no-consumer-names` keeps its
+  adult-vocabulary half.
 - The rewrite cannot reach GitHub's read-only pull-request refs, cached commit views, forks or other
   clones. A GitHub Support request covers the first two.
 
