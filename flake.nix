@@ -939,6 +939,18 @@
                     gate 1 'acmeperson/skills and acmeperson.example'
                     ALLOW=""
                     gate 1 'see acmeperson/skills for the plugin'
+                    # History only, then a LARGE log behind it: a literal added and removed again (so the tree is
+                    # clean) in the newest commits, after an older commit of 300,000 lines. The scan must still
+                    # refuse. `grep -q` under pipefail did not: it exits at the first match, the writer dies of
+                    # SIGPIPE (141), and the `if` read that as clean.
+                    rm -rf r; git init -q r; cd r
+                    git config user.name tester; git config user.email t@example.invalid
+                    seq 1 300000 > big; git add big; git commit -q -m "synthetic bulk"
+                    printf 'by acmeperson\n' > f; git add f; git commit -q -m "synthetic add"
+                    git rm -q f; git commit -q -m "synthetic remove"
+                    rc=0; leak-gate >/dev/null 2>&1 || rc=$?
+                    cd ..
+                    [ "$rc" = 1 ] || { echo "expected rc 1 for a history-only literal ahead of a large log, got $rc" >&2; exit 1; }
                     touch "$out"
                   '';
 
