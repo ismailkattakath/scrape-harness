@@ -10,7 +10,7 @@
 | `apps.examplesite`, `apps.preflight`, `apps.cli-spec` | the CLI with the checkout's env files loaded (see below) |
 | `apps.bench` | one offline benchmark of the built example CLI on its synthetic fixture site: a `bench.v1` JSON of peak RSS, bytes per page, results per request and change rate (`checks.bench` runs it in the sandbox) |
 | `apps.refresh` | the one update of the data, `<cli> refresh` end to end (see below) |
-| `lib` | for a consumer flake (`nix eval .#lib --apply builtins.attrNames` lists them); `consumerTools` is below; `namesGate { pkgs, src, privateNames ? null, planted ? [ ] }` is the public-repo names gate (file:line only), over `adultVocab` and an optional private-names pattern; `checks.no-consumer-names` runs it over `adultVocab` only, since a private-names pattern in a public tree would publish the names |
+| `lib` | for a consumer flake (`nix eval .#lib --apply builtins.attrNames` lists them); `consumerTools` is below. The public-repo names gate (`namesGate`, `adultVocab`) moved to repo-kit's `lib`; `checks.no-consumer-names` is repo-kit's (`repoKit.namesGate.enable`), over `adultVocab` only, since a private-names pattern in a public tree would publish the names |
 | `templates.default` | the consumer skeleton |
 | `checks` | every gate, run by `nix flake check`: the package (pytest runs inside it), lint and formatting, the CLI smoke, the schema, template and drift gates |
 

@@ -19,6 +19,9 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Removed
 
+- `lib.namesGate` and `lib.adultVocab`: their one home is now repo-kit's `lib` (byte-identical
+  `adultVocab`). `checks.no-consumer-names` is repo-kit's `repoKit.namesGate.enable`. A consumer reads
+  `repo-kit.lib.*` instead. nix-apify, the only fleet consumer, switched in e91abc3.
 - `privateNames` in `flake.nix`, `nix run .#message-gate`, `checks.message-gate-refuses` and
   `.ci-land/check`. A private-names pattern in a public tree publishes the names it guards, even as
   split strings. The names now live in the operator's ci-land literals file, outside every repo. ci-land's
