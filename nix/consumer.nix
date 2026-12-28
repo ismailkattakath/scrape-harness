@@ -5,6 +5,9 @@
 # tools with it exactly as a consumer flake does (`scrape-harness.lib.consumerTools`), so there is one copy.
 {
   lib,
+  # repo-kit's flake `lib` (secretExec, cliSpecDrift: the fleet twins' one home). Injected by the harness's
+  # flake (lib.consumerTools and its own call), never by the consumer.
+  repoKitLib,
   pkgs,
   consumer,
   extraCatalogue ? { }, # the consumer's own variables (e.g. an API key), same shape
@@ -228,42 +231,34 @@ let
       pkgs.coreutils
       pkgs.direnv
     ];
-    text = envLoader + ''
-      cli=${lib.getExe' cliPackage consumer.cli}
-      say() { echo "${consumer.cli} refresh (nix run .#refresh): $*" >&2; }
-      # (1) the names; preflight exits 2 when one is unset, which is expected here (secret exec sets it)
-      pf="$("$cli" preflight refresh --json)" || [ "$?" = 2 ] || { say "preflight refresh --json failed; nothing was planned"; exit 4; }
-      mapfile -t names < <(printf '%s' "$pf" | python3 -I -c '
-      import json, sys
-      for r in json.load(sys.stdin)["checks"]:
-          if r.get("kind") == "secret_env":
-              print(r["name"])')
-      declare -A items=(${
-        lib.concatStrings (lib.mapAttrsToList (n: v: "[${n}]=${lib.escapeShellArg v} ") secretItems)
-      })
-      pairs=()
-      for name in "''${names[@]}"; do
-        [ -n "''${!name:-}" ] && continue # already set (e.g. a CI or a parent `secret exec`)
-        over="''${name}_ITEM"
-        item="''${!over:-''${items[$name]:-}}"
-        [ -n "$item" ] || { say "$name is needed and has no Keychain item: set $over, or pass secretItems.$name to lib.consumerTools"; exit 2; }
-        pairs+=("$name=$item")
-      done
-      run=("$cli")
-      if [ "''${#pairs[@]}" -gt 0 ]; then
-        command -v secret >/dev/null || { say "\`secret\` is not on PATH, so ''${pairs[*]%%=*} cannot be read"; exit 2; }
-        run=(secret exec "''${pairs[@]}" -- "$cli")
-      fi
-      # (2) presence, by name only; (3) the chain
-      "''${run[@]}" preflight refresh || { rc=$?; say "preflight refused (exit $rc); nothing was planned"; exit "$rc"; }
-      rc=0
-      "''${run[@]}" refresh --approve-network "$@" || rc=$?
-      case "$rc" in
-        10) say "not approved: the OPERATOR signs the plan_hash above with \`${consumer.cli} approve <plan_hash>\` (Touch ID), then runs \`nix run .#refresh\` again" ;;
-        3) say "stopped (exit 3). At a paid step: the operator confirms its printed count with \`nix run .#refresh -- --<step>-count N\`; otherwise see the summary above" ;;
-      esac
-      exit "$rc"
-    '';
+    text =
+      envLoader
+      + repoKitLib.secretExec {
+        inherit secretItems;
+        hint = "lib.consumerTools";
+      }
+      + ''
+        cli=${lib.getExe' cliPackage consumer.cli}
+        say() { echo "${consumer.cli} refresh (nix run .#refresh): $*" >&2; }
+        # (1) the names; preflight exits 2 when one is unset, which is expected here (secret exec sets it)
+        pf="$("$cli" preflight refresh --json)" || [ "$?" = 2 ] || { say "preflight refresh --json failed; nothing was planned"; exit 4; }
+        mapfile -t names < <(printf '%s' "$pf" | python3 -I -c '
+        import json, sys
+        for r in json.load(sys.stdin)["checks"]:
+            if r.get("kind") == "secret_env":
+                print(r["name"])')
+        # each needed name not already set -> its Keychain item via `secret exec` (repo-kit lib.secretExec)
+        secret_exec_run "$cli" "''${names[@]}"
+        # (2) presence, by name only; (3) the chain
+        "''${run[@]}" preflight refresh || { rc=$?; say "preflight refused (exit $rc); nothing was planned"; exit "$rc"; }
+        rc=0
+        "''${run[@]}" refresh --approve-network "$@" || rc=$?
+        case "$rc" in
+          10) say "not approved: the OPERATOR signs the plan_hash above with \`${consumer.cli} approve <plan_hash>\` (Touch ID), then runs \`nix run .#refresh\` again" ;;
+          3) say "stopped (exit 3). At a paid step: the operator confirms its printed count with \`nix run .#refresh -- --<step>-count N\`; otherwise see the summary above" ;;
+        esac
+        exit "$rc"
+      '';
   };
   appPackages = lib.optionalAttrs (cliPackage != null) {
     refresh = refreshApp;
@@ -297,19 +292,17 @@ rec {
   # md`, or a mutated copy of it passes (the check that proves the check can fail).
   checks =
     lib.optionalAttrs (cliPackage != null && cliSpecDoc != null) {
-      cli-spec-drift = pkgs.runCommandLocal "cli-spec-drift" { } ''
-        ${lib.optionalString (pipeline != null) "export SCRAPE_HARNESS_PIPELINE=${pipeline}"}
-        cd "$TMPDIR"; mkdir -p data state
-        export HOME="$TMPDIR" ${consumer.data_env}="$TMPDIR/data" ${consumer.state_env}="$TMPDIR/state"
-        cli=${lib.getExe' cliPackage consumer.cli}
-        "$cli" cli spec --format md --check ${cliSpecDoc} \
-          || { echo "cli-spec-drift: regenerate it with \`${consumer.cli} cli spec --format md > <the doc>\`" >&2; exit 1; }
-        { cat ${cliSpecDoc}; echo "drift"; } > mutated
-        if "$cli" cli spec --format md --check mutated >/dev/null 2>&1; then
-          echo "cli-spec-drift: a drifted copy passed --check" >&2; exit 1
-        fi
-        touch "$out"
-      '';
+      cli-spec-drift = repoKitLib.cliSpecDrift {
+        inherit pkgs;
+        cli = lib.getExe' cliPackage consumer.cli;
+        doc = cliSpecDoc;
+        regenerate = "${consumer.cli} cli spec --format md > <the doc>";
+        setup = ''
+          ${lib.optionalString (pipeline != null) "export SCRAPE_HARNESS_PIPELINE=${pipeline}"}
+          mkdir -p data state
+          export ${consumer.data_env}="$TMPDIR/data" ${consumer.state_env}="$TMPDIR/state"
+        '';
+      };
     }
     # claude-md-drift GOES RED WHEN: the route block in claudeMd differs from the built CLI's render
     # (repo-only: no site file is read, and none exists here), or a copy with one line changed INSIDE the

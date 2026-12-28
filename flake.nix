@@ -282,6 +282,7 @@
         pkgs:
         import ./nix/consumer.nix {
           inherit lib pkgs consumer;
+          repoKitLib = repo-kit.lib;
           plugin = "${self.packages.${pkgs.stdenv.hostPlatform.system}.plugin}";
           public = true; # a public repo: ship also runs public-gate
           # apps.examplesite / .preflight / .cli-spec, and checks.cli-spec-drift over docs/cli.md
@@ -687,8 +688,8 @@
                 pkgs.runCommandLocal "ship-local-checks" { } ''
                   cd "$TMPDIR"
                   got="$(${pass}/bin/ship-local-checks)" || { echo "a passing list failed" >&2; exit 1; }
-                  printf '%s\n' "$got" | grep -qx '== local check: echo marker-ok' || { echo "not printed: $got" >&2; exit 1; }
-                  printf '%s\n' "$got" | grep -qx 'marker-ok' || { echo "the command did not run" >&2; exit 1; }
+                  grep -qx '== local check: echo marker-ok' <<<"$got" || { echo "not printed: $got" >&2; exit 1; }
+                  grep -qx 'marker-ok' <<<"$got" || { echo "the command did not run" >&2; exit 1; }
                   rc=0; ${fail}/bin/ship-local-checks >log 2>err || rc=$?
                   [ "$rc" = 3 ] || { echo "a failing check exited $rc, not 3" >&2; exit 1; }
                   grep -q 'refused, a local check failed (exit 7): exit 7' err || { cat err >&2; exit 1; }
@@ -1062,7 +1063,15 @@
           # args: { pkgs, consumer, extraCatalogue ? { }, plugin ? "./plugin", shipLocalChecks ? [ ], public ? false,
           #   cliPackage ? null, cliSpecDoc ? null, pipeline ? null } (see nix/consumer.nix). Returns packages
           #   (env-doctor, leak-gate, public-gate, ship), `apps` and `checks` attrsets to merge.
-          consumerTools = args: import ./nix/consumer.nix ({ inherit lib; } // args);
+          consumerTools =
+            args:
+            import ./nix/consumer.nix (
+              {
+                inherit lib;
+                repoKitLib = repo-kit.lib;
+              }
+              // args
+            );
           # the public-repo names gate: the adult-vocabulary ERE, and
           # { pkgs, src, privateNames ? null, planted ? [ ] } -> a check derivation (see namesGateFor)
           inherit adultVocab;

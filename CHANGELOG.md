@@ -10,6 +10,13 @@ The version is the one in `pyproject.toml`.
 
 Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
+### Changed
+
+- repo-kit v1.1.0. `nix run .#refresh` reads its Keychain items through repo-kit's `lib.secretExec`, and
+  `checks.cli-spec-drift` is repo-kit's `lib.cliSpecDrift`. The local copies are gone, and the messages
+  and exit codes are unchanged. `checks.ship-local-checks` no longer pipes into `grep -q`, which
+  repo-kit's pipefail lint flags.
+
 ### Removed
 
 - `privateNames` in `flake.nix`, `nix run .#message-gate`, `checks.message-gate-refuses` and
