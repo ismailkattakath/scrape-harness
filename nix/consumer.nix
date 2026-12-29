@@ -87,15 +87,15 @@ let
     };
     ${knob "FORBIDDEN_LITERALS"} = {
       need = "local";
-      note = "File (outside the repo) of literals that must never land here; leak-gate + hook.";
+      note = "File (outside the repo) of literals that must never land here; leak-gate + hook. Twin: PUBLIC_LITERALS (public-gate) is a separate list; add a literal to both.";
     };
     ${knob "PUBLIC_LITERALS"} = {
       need = "local";
-      note = "Files (a:b, outside the repo) of every literal a PUBLIC tree must not hold; public-gate.";
+      note = "Files (a:b, outside the repo) of every literal a PUBLIC tree must not hold; public-gate. Twin: FORBIDDEN_LITERALS (leak-gate) is a separate list; add a literal to both.";
     };
     ${knob "PUBLIC_ALLOW"} = {
       need = "local";
-      note = "File (outside the repo) of exact strings public-gate cuts out before matching (e.g. stored method names).";
+      note = "File (outside the repo) of exact strings public-gate cuts out before matching (e.g. stored method names). Twin: leak-gate's allowance is git config persona.allow (an ERE).";
     };
   };
   envCatalogueAll = envCatalogue // extraCatalogue;
@@ -124,6 +124,10 @@ let
   # is the git toplevel of the cwd, and it must be THIS consumer's checkout (pipeline.toml
   # [consumer].cli). Every refusal is exit 4, the CLI's own config refusal. The cwd and argv are unchanged,
   # PRJ_ROOT is the root (as the shellHook sets it). Nothing here prints a value.
+  # ACCEPTED TWIN (operator, 2026-12-28, fleet d3b-28): its first 6 lines (refuse, the git toplevel and
+  # the consumer-file check) match nix-apify nix/consumer.nix rootResolver, apart from the file
+  # (pipeline.toml vs harness.toml) and the exit code (4 vs 2). Kept in both because a shared repo-kit lib
+  # costs a kit release for 6 stable lines. A fix to one goes to the other in the same change.
   envLoader = ''
     refuse() { echo "${consumer.cli} (nix run): $*" >&2; exit 4; }
     root="$(git rev-parse --show-toplevel 2>/dev/null)" \
@@ -430,6 +434,12 @@ rec {
   # included) plus HEAD's message and author, against ${knob "PUBLIC_LITERALS"}, with NO persona allowance
   # (a public repo names no persona at all). Only the exact strings in ${knob "PUBLIC_ALLOW"} are cut out
   # first. A compressed file refuses (it cannot be inspected). Prints file:line, never the literal.
+  # ACCEPTED TWIN (operator, 2026-12-28, fleet d3b-10): leak-gate below does the same job (no forbidden
+  # literal reaches the remote) for the unpushed HISTORY plus the tree, from its own list
+  # (FORBIDDEN_LITERALS) and allowance (git config persona.allow, an ERE). This gate covers HEAD's tree and
+  # message, with an exact-string allowance (PUBLIC_ALLOW). `ship` runs both, and ci-land's leak gates are
+  # a third layer. Kept apart because merging the lists breaks every consumer's env. A literal goes in
+  # both lists, and a fix to one gate's matching goes to the other in the same change.
   public-gate = pkgs.writeShellApplication {
     name = "public-gate";
     runtimeInputs = [
