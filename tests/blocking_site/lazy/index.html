@@ -41,12 +41,14 @@
 <div class="card"><img class="lz" data-src="/lazy/img/d18.png"></div>
 <div class="card"><img class="lz" data-src="/lazy/img/d19.png"></div>
 <script>
-// a common lazy loader: IntersectionObserver + data-src, and a retry on error (twice)
+// a common lazy loader: IntersectionObserver + data-src, and a retry on error (twice). The margin covers
+// the whole page on purpose: with 200px, native-lazy placeholders answered before the first observer
+// callback pushed these images ~4000px down, so they never loaded (CI: 20 of 40 answered).
 const io = new IntersectionObserver(es => es.forEach(e => {
   if (!e.isIntersecting) return; const im = e.target; io.unobserve(im); let tries = 0;
   im.onerror = () => { if (tries++ < 2) setTimeout(() => { im.src = im.dataset.src + "?retry=" + tries; }, 50); };
   im.src = im.dataset.src;
-}), {rootMargin: "200px"});
+}), {rootMargin: "100000px"});
 document.querySelectorAll("img.lz").forEach(im => io.observe(im));
 window.__probe = () => ({
   errored: [...document.images].filter(i => i.complete && i.naturalWidth === 0 && i.getAttribute("src")).length,

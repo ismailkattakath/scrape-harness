@@ -35,6 +35,10 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Fixed
 
+- The answered-lazy-images test no longer races. The fixture's IntersectionObserver watched 200 px past
+  the viewport, so when the native-lazy placeholders landed first they pushed its 20 images ~4000 px down
+  and those never loaded (CI on x86_64-linux, f3c01d0: 20 of 40 answered). Its margin now covers the page.
+  Forcing that order locally fails with 200 px and passes with the new margin.
 - `nix run .#leak-gate` could miss a literal in the history. `grep -q` stopped at the first match, `git
   log` then died of SIGPIPE, and pipefail read the hit as clean. The scan now counts to EOF and fails
   closed on any other error. `checks.leak-gate-allow` plants a history-only literal ahead of a large log.
