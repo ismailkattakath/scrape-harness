@@ -946,6 +946,21 @@
                   };
                 }).ship;
 
+              # GOES RED WHEN: claude_settings.ATTRIBUTION differs from repo-kit's (scripts/repo-shape.py),
+              # or a planted mismatch passes (the gate that proves the gate can fail).
+              attribution-drift =
+                pkgs.runCommandLocal "attribution-drift" { nativeBuildInputs = [ pkgs.python3 ]; }
+                  ''
+                    py=${./nix/attribution-drift.py}
+                    ours=${./src/scrape_harness/claude_settings.py}
+                    python3 -I "$py" "$ours" ${repo-kit}/scripts/repo-shape.py
+                    sed 's/"pr": ""/"pr": "x"/' "$ours" > planted.py
+                    if python3 -I "$py" planted.py ${repo-kit}/scripts/repo-shape.py 2>/dev/null; then
+                      echo "attribution-drift: a planted mismatch passed" >&2; exit 1
+                    fi
+                    touch "$out"
+                  '';
+
               # GOES RED WHEN: ruff finds a lint error anywhere in the Python sources or hooks.
               ruff = pkgs.runCommandLocal "ruff" { nativeBuildInputs = [ pkgs.ruff ]; } ''
                 cd ${src} && ruff check --no-cache . && touch "$out"

@@ -62,7 +62,8 @@ def render(pl: pipeline.Pipeline | None = None) -> dict:
         "extraKnownMarketplaces": {MARKETPLACE_NAME: MARKETPLACE},
         "enabledPlugins": {PLUGIN: True},
         # No AI attribution on commits or PRs: the same block repo-kit's repoKit.claude writes (this
-        # file has its own generator, so the kit's would be a second writer of it). Empty strings hide
+        # file has its own generator, so the kit's would be a second writer of it); checks.attribution-drift
+        # fails when ATTRIBUTION and repo-kit's scripts/repo-shape.py value differ. Empty strings hide
         # the Co-Authored-By trailer and the PR footer; sessionUrl false drops the Claude-Session link.
         "attribution": ATTRIBUTION,
     }

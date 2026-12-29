@@ -72,7 +72,7 @@ jobs:
   # from-source impit build, ~4 of ~9.7 min per flake-check leg), so later runs substitute it.
   # Push to main ONLY: the token is a cache WRITE key. Not in gate.needs on purpose: it
   # observes main, it never blocks a merge, and ci-watch still reports it when it fails.
-  # The action pins are nix-config's own (nix-ci-impl.yml).
+  # Its action pins are this file's own; Dependabot moves them.
   cachix-push:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     strategy:

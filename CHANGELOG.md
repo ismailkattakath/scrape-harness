@@ -77,6 +77,10 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Added
 
+- `checks.attribution-drift`: `claude_settings.ATTRIBUTION` must equal repo-kit's own value (its
+  `scripts/repo-shape.py`), read from both files with `ast`, and a planted mismatch must fail. The copy had
+  no check (canon-review, kattakath/.github#8, one source). The cachix-push comment in `ci.yml` no longer
+  claims its pins equal nix-config's, which nothing checked.
 - The proxy login is checked before anything is approved, and a failure to read it is reported as what it
   is. `<cli> preflight <command>` reads `[crawl.proxy]`'s `user_secret` and `password_secret` offline
   through `secret exec`, one `proxy_login` row per item (ok or missing, with the reason, never a value). A
