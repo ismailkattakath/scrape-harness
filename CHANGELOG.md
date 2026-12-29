@@ -167,6 +167,13 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
     (the trace endpoint only, never the site; exit 8). Only then is the use spent, against the measured
     country. One variant per standing run. A panel suits a plan that rebuilds the same: `--ads-file`, or
     fixed `--pages`; a rule-selected fetch-ads re-selects and so is refused as another plan.
+    Rejected: a hash of the panel file (the ads list) as `panel_hash` (noted 2026-12-29, from the code in
+    `cli._consume_standing`). It would leave out every other field that shapes the requests (site,
+    variant, pages, rate, pacing), so a run could change those and still match. The plan_hash covers them
+    all, and it is the hash the operator already sees from `--plan` and signs. Weakest assumption: that a
+    plan rebuilt for a later scheduled run hashes the same, with no clock or random field in the plan doc.
+    A plan that does not rebuild the same is refused (exit 10), so the failure is closed, never a wrong
+    spend.
 - `fetch-ads --sample N [--select recruit] --pages LO..HI` (repeatable) draws only ads whose sighting's list
   page lies in the band(s).
   - **Deterministic:** the draw is seeded, and gives exactly N or says and records the `shortfall`.
