@@ -134,7 +134,8 @@
           build-system = [ pkgs.python3Packages.hatchling ];
           dependencies = pyDepsFor pkgs pkgs.python3Packages;
           # pytest runs inside the build: the package cannot exist with a red test. Offline by
-          # construction on Linux (sandbox); see docs/design.md for the darwin sandbox check.
+          # construction on Linux (sandbox). darwin builds run with the sandbox off, so there the autouse
+          # `no_network` fixture (tests/conftest.py) fails any test that opens an internet socket.
           # the tests drive the plugin's hooks at the pinned rev
           # tests/test_blocking.py launches the SAME pinned Chromium the wrapper uses, on 127.0.0.1 only
           preCheck = ''

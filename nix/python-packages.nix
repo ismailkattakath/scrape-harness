@@ -3,7 +3,8 @@
 # crawlee and proclimits are pure-Python py3-none-any wheels (crawlee's sdist needs uv_build, which
 # would add a build backend for no behaviour); impit is built from source.
 #
-# Operator decision 2026-11-07: crawlee WITH impit, impit IN USE (docs/design.md ADR-0003).
+# Operator decision 2026-11-07: crawlee WITH impit, impit IN USE. impit is the plain-HTTP backend
+# (scrape_harness.drivers.http, entry point `impit-http`); the browser and the offline fixture are the others.
 { pkgs, ps }:
 rec {
   proclimits = ps.buildPythonPackage rec {
