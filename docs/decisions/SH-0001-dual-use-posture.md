@@ -70,6 +70,11 @@ Update 2026-12-11: generic Actors built in kattakath/nix-apify may reach the Sto
   adult-vocabulary half.
 - The rewrite cannot reach GitHub's read-only pull-request refs, cached commit views, forks or other
   clones. A GitHub Support request covers the first two.
+- A second, narrower rewrite on 2026-12-28 (operator's choice). The names had come back into history as
+  split string fragments, in the gate pattern and its planted samples, from 2026-12-03 on. Commits from
+  then to 2026-12-28 were rewritten line by line. Each fragment became a neutral word, the tip tree is
+  unchanged, and the SHAs cited here were remapped. Whatever `refs/pull/*`, forks and other clones still
+  hold is accepted residue (operator, 2026-12-28), with no Support request.
 
 ## Consequences
 
