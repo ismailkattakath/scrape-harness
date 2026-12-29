@@ -23,9 +23,13 @@ permissions:
 jobs:
   lockfile:
     if: ${{ vars.CI_BOT_CLIENT_ID != '' }}
-    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@840fc2eb3b0fd704ce0ed50a8ff8a7643dafff3a # v1.2.3
+    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@72ee7b2a4568ec6f409ccdd836cb66edbf96dead # v1.4.0
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
       # inputs-exclude: "some-input" # root inputs held back (bumped by hand)
+      # Re-render the kit's generated files on the bump branch, so a repo-kit release that
+      # changes one (dependabot.yml, say) lands in the same PR instead of failing its drift check.
+      pre-land-run: nix run .#write-files
+      pre-land-commit-msg: "write-files: follow the bumped repo-kit"
     secrets:
       app-private-key: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
