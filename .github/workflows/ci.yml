@@ -40,10 +40,10 @@ jobs:
     steps:
       # Fails when a commit in this event's range carries AI attribution (repo-kit's
       # no-ai-trailer). Here, not in a local hook: squash merges skip every local hook.
-      - uses: ismailkattakath/repo-kit/actions/no-ai-trailer@2c2632e1fd3dd75283568120cfbb94b60dc8eef9 # 2026-12-04
+      - uses: ismailkattakath/repo-kit/actions/no-ai-trailer@fd47d3925f5d3d8bfd0d8291c369d5cb7c9addc7 # 2026-12-04
       # `expect` holds a deliberate SECOND copy of the heavy jobs' `if:`. If they drift, gate goes red.
       - if: ${{ !cancelled() }}
-        uses: kattakath/.github/actions/gate@72ee7b2a4568ec6f409ccdd836cb66edbf96dead # v1.4.0
+        uses: kattakath/.github/actions/gate@26933d0dd150e639b0919e26a40e43dd12092fa7 # v1.4.1
         with:
           needs: ${{ toJSON(needs) }}
           expect: >-
@@ -54,7 +54,7 @@ jobs:
   gitleaks:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true'
     # The ONE shared reusable (kattakath/.github gitleaks.yml).
-    uses: kattakath/.github/.github/workflows/gitleaks.yml@72ee7b2a4568ec6f409ccdd836cb66edbf96dead # v1.4.0
+    uses: kattakath/.github/.github/workflows/gitleaks.yml@26933d0dd150e639b0919e26a40e43dd12092fa7 # v1.4.1
 
   flake-check:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true'
@@ -63,7 +63,7 @@ jobs:
     # builds and tests. all-systems-eval first evaluates every output on every declared
     # system, built nowhere (the darwin target included); then each leg builds its own
     # system's checks, the repo-kit drift checks (files:<path>) included.
-    uses: kattakath/.github/.github/workflows/nix-flake-check.yml@72ee7b2a4568ec6f409ccdd836cb66edbf96dead # v1.4.0
+    uses: kattakath/.github/.github/workflows/nix-flake-check.yml@26933d0dd150e639b0919e26a40e43dd12092fa7 # v1.4.1
     with:
       all-systems-eval: true
       timeout-minutes: 60

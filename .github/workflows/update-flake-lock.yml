@@ -23,7 +23,7 @@ permissions:
 jobs:
   lockfile:
     if: ${{ vars.CI_BOT_CLIENT_ID != '' }}
-    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@72ee7b2a4568ec6f409ccdd836cb66edbf96dead # v1.4.0
+    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@26933d0dd150e639b0919e26a40e43dd12092fa7 # v1.4.1
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
       # inputs-exclude: "some-input" # root inputs held back (bumped by hand)
