@@ -800,7 +800,8 @@
 
               # GOES RED WHEN: the leak gate's persona.allow handling is wrong: an allowed form must pass, while
               # the forbidden name alone, a line mixing it with an allowed form, and (unset) the allowed form
-              # itself must all fail. Synthetic strings in a throwaway repo; the real lists stay outside.
+              # itself must all fail. Or when a scan that cannot run (git grep or git log failing) reads as
+              # clean. Synthetic strings in a throwaway repo; the real lists stay outside.
               leak-gate-allow =
                 pkgs.runCommandLocal "leak-gate-allow"
                   {
@@ -840,6 +841,18 @@
                     rc=0; leak-gate >/dev/null 2>&1 || rc=$?
                     cd ..
                     [ "$rc" = 1 ] || { echo "expected rc 1 for a history-only literal ahead of a large log, got $rc" >&2; exit 1; }
+                    # A scan that cannot run must fail CLOSED (rc 2), never read as clean. Under pipefail a
+                    # failed git ahead of a final grep that found nothing returned grep's 1: both cases below
+                    # printed "clean" (rc 0) before the PIPESTATUS checks.
+                    broken() { # $1 = what broke; the repo r is already broken
+                      rc=0; (cd r; leak-gate >/dev/null 2>&1) || rc=$?
+                      [ "$rc" = 2 ] || { echo "expected rc 2 when $1, got $rc" >&2; exit 1; }
+                    }
+                    fresh() { rm -rf r; git init -q r; (cd r; git config user.name tester; git config user.email t@example.invalid
+                      printf 'clean\n' > f; git add f; git commit -q -m synthetic); }
+                    fresh; chmod 000 r/f; broken "git grep cannot read a tracked file"; chmod 644 r/f
+                    fresh; b="$(cd r; git rev-parse HEAD:f)"; rm -f "r/.git/objects/''${b:0:2}/''${b:2}"
+                    broken "git log cannot read a blob"
                     touch "$out"
                   '';
 

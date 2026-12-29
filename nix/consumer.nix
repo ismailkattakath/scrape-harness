@@ -493,7 +493,8 @@ rec {
         exit 2
       fi
       if git rev-parse -q --verify origin/main >/dev/null; then range="origin/main..HEAD"; else range="HEAD"; fi
-      pat="$(mktemp)"; trap 'rm -f "$pat"' EXIT
+      tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+      pat="$tmp/pat"; : > "$pat"
       IFS=: read -r -a files <<<"$lits"
       for f in "''${files[@]}"; do
         [ -r "$f" ] || { echo "leak-gate: a listed literals file is unreadable; failing closed" >&2; exit 2; }
@@ -507,25 +508,40 @@ rec {
       allow="$(git config --get persona.allow || true)"
       strip() { if [ -n "$allow" ]; then ALLOW="$allow" perl -pe 's/$ENV{ALLOW}//gi'; else cat; fi; }
       hits=0
-      tree="$(git grep -n -I -i -F -f "$pat" -- . ':!flake.lock' | strip | grep -i -F -f "$pat" || true)"
-      if [ -n "$tree" ]; then
+      # Both scans check EVERY stage's exit code (PIPESTATUS), never the pipeline's. Under pipefail a
+      # pipeline returns its RIGHTMOST non-zero code, so a git that failed (128) ahead of a final grep that
+      # then found nothing (1) read as "no hits": the gate failed OPEN. A stage that did not run now fails
+      # CLOSED (exit 2). The final greps never take -q: -q stops at the first match and SIGPIPEs the writer.
+      # Tree: git grep 0 = candidates, 1 = none; strip must be 0; the final grep 0 = hit, 1 = none. git grep
+      # also exits 1 on a file it cannot read (measured: "error: failed to stat 'f': Permission denied", rc 1),
+      # so any stderr from it fails closed too.
+      set +e
+      git grep -n -I -i -F -f "$pat" -- . ':!flake.lock' 2> "$tmp/grep.err" | strip | grep -i -F -f "$pat" > "$tmp/tree"
+      st=("''${PIPESTATUS[@]}")
+      set -e
+      if [ "''${st[0]}" -gt 1 ] || [ "''${st[1]}" -ne 0 ] || [ "''${st[2]}" -gt 1 ] || [ -s "$tmp/grep.err" ]; then
+        echo "leak-gate: the tree scan did not run (exits ''${st[*]}); failing closed" >&2
+        cat "$tmp/grep.err" >&2
+        exit 2
+      fi
+      if [ "''${st[2]}" -eq 0 ]; then
         echo "leak-gate: a forbidden literal is in the tree at (file:line; the literal is not printed):" >&2
-        printf '%s\n' "$tree" | cut -d: -f1-2 >&2
+        cut -d: -f1-2 "$tmp/tree" >&2
         hits=1
       fi
-      # grep -c into a variable, never -q: -q stops at the first match, which kills the writer with
-      # SIGPIPE (141), and pipefail turned that HIT into
-      # a non-zero pipeline that read as clean. -c reads to EOF; rc 0 is a hit, 1 none, and anything else
-      # (grep, perl or git failing) fails CLOSED. Only the count is kept, never a line.
-      rc=0; _n="$(git log -p --format='%an %ae%n%B' "$range" | strip | grep -c -i -F -f "$pat")" || rc=$?
-      case "$rc" in
-        0)
-          echo "leak-gate: a forbidden literal is in the commits of $range (messages, authors or diffs)" >&2
-          hits=1
-          ;;
-        1) ;;
-        *) echo "leak-gate: the history scan did not run (exit $rc); failing closed" >&2; exit 2 ;;
-      esac
+      # History: git log and strip must be 0; grep -c 0 = hit, 1 = none. Only the count is kept.
+      set +e
+      git log -p --format='%an %ae%n%B' "$range" | strip | grep -c -i -F -f "$pat" > /dev/null
+      st=("''${PIPESTATUS[@]}")
+      set -e
+      if [ "''${st[0]}" -ne 0 ] || [ "''${st[1]}" -ne 0 ] || [ "''${st[2]}" -gt 1 ]; then
+        echo "leak-gate: the history scan did not run (exits ''${st[*]}); failing closed" >&2
+        exit 2
+      fi
+      if [ "''${st[2]}" -eq 0 ]; then
+        echo "leak-gate: a forbidden literal is in the commits of $range (messages, authors or diffs)" >&2
+        hits=1
+      fi
       [ "$hits" -eq 0 ] || { echo "leak-gate: FAILED — do not push" >&2; exit 1; }
       echo "leak-gate: clean ($range)"
     '';
