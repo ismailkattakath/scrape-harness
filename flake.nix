@@ -12,8 +12,10 @@
 # On the fleet's shared repo shape (github:ismailkattakath/repo-kit, a flake-parts module): the kit owns the
 # dev shell (one devPackages list, read by `toolchain-complete` too), treefmt and the generated files; this
 # file keeps the harness's own outputs. Its .envrc stays hand-written (repoKit.envrc.enable = false): it
-# loads .env, .env.local, then .envrc.local LAST, the chain nix/consumer.nix's apps mirror, and the kit's
-# generated one sources .envrc.local first and has no .env.local. The nix-dev-toolkit template's Postgres
+# loads .env, .env.local, then .envrc.local LAST, the chain nix/consumer.nix's apps mirror. The kit's
+# generator can render that same chain (repo-kit modules/kit.nix: envrc.dotenvFiles = [ ".env" ".env.local" ],
+# envrc.localEnvrc = "last"); the hand-written file is kept only for its commented per-operator examples
+# (the data, state and literals exports named from pipeline.toml). The nix-dev-toolkit template's Postgres
 # stack is dropped: this project stores append-only JSONL, so a database would be a second copy of the data.
 {
   description = "scrape-harness: the generic core of a polite, typed scraping pipeline";
