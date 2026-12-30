@@ -6,8 +6,8 @@ name: update-flake-lock
 # rather than GITHUB_TOKEN, lives in the reusable.
 #
 # A user-owned repo does not inherit the kattakath org's CI_BOT_CLIENT_ID /
-# CI_BOT_APP_PRIVATE_KEY: set both on the repo. Until the variable is set the job is skipped
-# rather than red every week.
+# CI_BOT_APP_PRIVATE_KEY: set both on the repo. Until they are, every run is red (the App
+# token step fails on an empty client-id), never skipped green.
 on:
   schedule:
     - cron: "23 4 * * 1" # off the hour: GitHub delays and drops runs at :00
@@ -22,7 +22,9 @@ permissions:
 
 jobs:
   lockfile:
-    if: ${{ vars.CI_BOT_CLIENT_ID != '' }}
+    # Skip only in a fork, which has no CI App. A schedule never runs in a fork, so its empty
+    # payload runs the job; a dispatch carries repository.fork.
+    if: ${{ !github.event.repository.fork }}
     uses: kattakath/.github/.github/workflows/update-flake-lock.yml@26933d0dd150e639b0919e26a40e43dd12092fa7 # v1.4.1
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}

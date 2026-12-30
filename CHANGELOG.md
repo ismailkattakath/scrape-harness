@@ -35,6 +35,9 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Fixed
 
+- `arm-dependabot.yml` and `update-flake-lock.yml` guard their job with repo-kit's fork guard
+  (`!github.event.repository.fork`, repo-kit c8cb401) instead of `vars.CI_BOT_CLIENT_ID != ''`. An unset
+  variable skipped the job and reported GREEN; it now fails red (canon-review kattakath/.github#8, F51).
 - The answered-lazy-images test no longer races. The fixture's IntersectionObserver watched 200 px past
   the viewport, so when the native-lazy placeholders landed first they pushed its 20 images ~4000 px down
   and those never loaded (CI on x86_64-linux, f3c01d0: 20 of 40 answered). Its margin now covers the page.
