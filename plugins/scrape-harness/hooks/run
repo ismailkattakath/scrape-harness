@@ -1,0 +1,16 @@
+#!/bin/sh
+# Hook entry point.
+#
+# No pipeline, nothing to guard: every rule comes from the project's pipeline.toml (or the file
+# SCRAPE_HARNESS_PIPELINE names), so a project without one exits 0 here, before python3 is
+# needed. That keeps the plugin harmless in every other project and on machines without
+# Python 3.11+ (the documented default for a hook whose dependency is absent).
+#
+# With a pipeline, or with SCRAPE_HARNESS_PIPELINE set (even to a missing file), it fails
+# CLOSED (exit 2) when python3 is missing: a hook command that merely errors would exit 127
+# and Claude Code would let the tool call through.
+if [ -z "${SCRAPE_HARNESS_PIPELINE:-}" ] && [ ! -e "${CLAUDE_PROJECT_DIR:-$PWD}/pipeline.toml" ]; then
+  exit 0
+fi
+command -v python3 >/dev/null 2>&1 || { echo "hook: python3 not on PATH; failing closed" >&2; exit 2; }
+exec python3 -I "${0%/*}/guard.py" "$@"

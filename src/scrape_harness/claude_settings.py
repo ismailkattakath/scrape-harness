@@ -23,10 +23,11 @@ from . import pipeline
 # File types that are data, never repo content. The plugin's write hook holds the same set
 # (plugin/hooks/guard.py DATA_EXT, stdlib-only); a test asserts the two are equal.
 DATA_EXT = (".jsonl", ".ndjson", ".csv", ".tsv", ".parquet", ".sqlite", ".db")
-# The ONE marketplace repo (on GitHub); the plugin is its plugins/scrape-harness. The
-# marketplace's name is the repo owner, derived here so it is written once.
-MARKETPLACE_REPO = "kattakath/skills"
-MARKETPLACE_NAME = MARKETPLACE_REPO.split("/")[0]
+# The marketplace is this repo (on GitHub): its .claude-plugin/marketplace.json lists plugins/scrape-harness,
+# so the plugin and the harness ship from one rev. The marketplace's name is the repo's name, derived here
+# so it is written once (a test holds it equal to .claude-plugin/marketplace.json's `name`).
+MARKETPLACE_REPO = "kattakath/scrape-harness"
+MARKETPLACE_NAME = MARKETPLACE_REPO.split("/")[1]
 MARKETPLACE = {"source": {"source": "github", "repo": MARKETPLACE_REPO}}
 PLUGIN = f"scrape-harness@{MARKETPLACE_NAME}"
 STATUSLINE = Path(".claude") / "statusline.py"

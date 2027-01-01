@@ -5,7 +5,8 @@
 | Output | Use |
 |---|---|
 | `packages.default` / `apps.default` | the example consumer's CLI |
-| `packages.plugin` | the Claude Code plugin at the pinned revision |
+| `packages.plugin` | the Claude Code plugin (`plugins/scrape-harness`) at this revision, as a store path |
+| `packages.marketplace` | the Claude Code marketplace `scrape-harness` (`.claude-plugin` + `plugins/`) as one store path, to register as a directory marketplace |
 | `apps.env-doctor`, `apps.leak-gate`, `apps.public-gate`, `apps.ship` | the consumer tools |
 | `apps.examplesite`, `apps.preflight`, `apps.cli-spec` | the CLI with the checkout's env files loaded (see below) |
 | `apps.bench` | one offline benchmark of the built example CLI on its synthetic fixture site: a `bench.v1` JSON of peak RSS, bytes per page, results per request and change rate (`checks.bench` runs it in the sandbox) |

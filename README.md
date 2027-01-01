@@ -55,6 +55,22 @@ nix flake init -t github:ismailkattakath/scrape-harness  # start your own consum
 complete consumer (`examplesite`) on a synthetic site (`example.invalid`): the harness's own tests,
 hooks and flake apps run against it.
 
+### Claude Code plugin
+
+`plugins/scrape-harness` (marketplace `scrape-harness`, `.claude-plugin/`) holds the hooks, agents,
+runbooks and monitor for a consumer project: every rule comes from its `pipeline.toml`. It ships with
+the harness it guards, so both come from one rev. A consumer's generated `.claude/settings.json`
+enables it (`<cli> claude-settings --write`). Without Nix:
+
+```
+/plugin marketplace add kattakath/scrape-harness
+/plugin install scrape-harness@scrape-harness
+```
+
+With Nix, `packages.marketplace` is the same tree as one store path, to register as a directory
+marketplace. `checks.scrape-harness-cases` runs the plugin's own suite, and `checks.plugin-lib-parity`
+holds its `hooks/shellseg.py` byte-identical to `kattakath/plugin-lib` at the locked rev.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Please read the

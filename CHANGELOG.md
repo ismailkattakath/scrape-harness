@@ -12,6 +12,22 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Changed
 
+- The Claude Code plugin moves in from `kattakath/skills` (lego-flakes Phase 2 T10 Step 1, D8):
+  `plugins/scrape-harness` at skills' freeze SHA c03b9ad (1.4.12 there, 1.4.13 here), with its vendored
+  `hooks/shellseg.py`. Against the freeze copy, only the version, homepage/repository, the README
+  install line, guard.py's update hint (`scrape-harness@scrape-harness`) and its comment naming the
+  parity check changed.
+  - `.claude-plugin/marketplace.json` (marketplace `scrape-harness`) and `packages.marketplace`.
+    `packages.plugin` now reads the plugin from this rev, not from a `kattakath-skills` input, so the
+    harness and its guard cannot skew. The `kattakath-skills` input is gone.
+  - `checks.scrape-harness-cases` runs the plugin's own suite (3 entry cases, 33 guard cases above a floor of
+    30). `checks.plugin-lib-parity` (D12) holds `shellseg.py` byte-identical to the `plugin-lib` input
+    (follows repo-kit, locked at aaaf75a), and a copy with one byte appended goes red.
+  - The settings generator (`claude_settings.py`) renders marketplace `scrape-harness` (github
+    `kattakath/scrape-harness`) and enables `scrape-harness@scrape-harness`. A consumer picks this up
+    the next time it runs `claude-settings --write` after bumping the harness. This repo's own
+    `.claude/settings.json` is re-rendered.
+  - treefmt and ruff skip `plugins/`: the tree moves as-is, and the parser copy must stay byte-equal.
 - repo-kit v1.1.0. `nix run .#refresh` reads its Keychain items through repo-kit's `lib.secretExec`, and
   `checks.cli-spec-drift` is repo-kit's `lib.cliSpecDrift`. The local copies are gone, and the messages
   and exit codes are unchanged. `checks.ship-local-checks` no longer pipes into `grep -q`, which

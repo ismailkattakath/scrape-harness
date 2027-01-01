@@ -26,15 +26,15 @@
     "refreshInterval": 5
   },
   "extraKnownMarketplaces": {
-    "kattakath": {
+    "scrape-harness": {
       "source": {
         "source": "github",
-        "repo": "kattakath/skills"
+        "repo": "kattakath/scrape-harness"
       }
     }
   },
   "enabledPlugins": {
-    "scrape-harness@kattakath": true
+    "scrape-harness@scrape-harness": true
   },
   "attribution": {
     "commit": "",

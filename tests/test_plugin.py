@@ -28,13 +28,29 @@ def frontmatter(path):
     return dict(line.split(":", 1) for line in m.group(1).splitlines() if line.strip()), text[m.end() :]
 
 
-def test_the_plugin_is_the_pinned_marketplace_copy_and_the_harness_holds_none():
-    """ONE source: the marketplace repo's plugins/scrape-harness, pinned as this flake's marketplace input."""
+def test_the_plugin_is_this_repos_marketplace_entry_and_there_is_one_copy():
+    """ONE source: plugins/scrape-harness in this repo, listed by its marketplace; the settings name both."""
     manifest = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
+    market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
     assert manifest["name"] == "scrape-harness"
+    assert market["name"] == claude_settings.MARKETPLACE_NAME
+    assert [(p["name"], p["source"]) for p in market["plugins"]] == [
+        ("scrape-harness", "./plugins/scrape-harness")
+    ]
     assert claude_settings.PLUGIN.split("@") == ["scrape-harness", claude_settings.MARKETPLACE_NAME]
     assert manifest["repository"] == f"https://github.com/{claude_settings.MARKETPLACE_REPO}"
-    assert not (ROOT / "plugin").exists() and not (ROOT / ".claude-plugin").exists()  # no second copy here
+    # the copy the tests drive ($SCRAPE_HARNESS_PLUGIN, packages.plugin) is the tree's, byte for byte
+    tree = ROOT / "plugins" / "scrape-harness"
+
+    def listed(root):  # a local run of the plugin's suite leaves bytecode in the tree
+        return sorted(
+            p.relative_to(root) for p in root.rglob("*") if p.is_file() and "__pycache__" not in p.parts
+        )
+
+    files = listed(tree)
+    assert files and files == listed(PLUGIN)
+    assert all((tree / f).read_bytes() == (PLUGIN / f).read_bytes() for f in files)
+    assert not (ROOT / "plugin").exists()  # no second copy here
 
 
 def test_hook_commands_point_at_real_executables_and_agents():

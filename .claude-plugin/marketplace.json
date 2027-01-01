@@ -1,0 +1,33 @@
+{
+  "$schema": "https://www.schemastore.org/claude-code-marketplace.json",
+  "name": "scrape-harness",
+  "owner": {
+    "name": "Ismail Kattakath",
+    "url": "https://github.com/kattakath"
+  },
+  "metadata": {
+    "description": "The scrape-harness lego's Claude Code plugin: scrape-harness, the gates, agents, runbooks and monitor for a consumer project whose every rule is declared in its pipeline.toml."
+  },
+  "plugins": [
+    {
+      "name": "scrape-harness",
+      "description": "Gates, agents, runbooks and a monitor for a polite, typed scraping pipeline whose every rule is declared in the project's pipeline.toml: networked runs only with an operator-signed plan, no data in the repo, no secret on a command line, a task per declared stage, an incident record the run-steward agent cannot walk away from, and a plan-pipeline workflow that designs a pipeline without fetching anything.",
+      "author": {
+        "name": "Ismail Kattakath"
+      },
+      "category": "development",
+      "keywords": [
+        "scraping",
+        "crawling",
+        "politeness",
+        "hooks",
+        "approvals",
+        "incidents",
+        "pipeline"
+      ],
+      "homepage": "https://github.com/kattakath/scrape-harness/tree/main/plugins/scrape-harness",
+      "license": "MIT",
+      "source": "./plugins/scrape-harness"
+    }
+  ]
+}

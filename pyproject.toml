@@ -40,7 +40,10 @@ packages = ["src/scrape_harness"]
 "schemas" = "scrape_harness/schemas"
 
 [tool.ruff]
-extend-exclude = [".claude/statusline.py"]  # generated from src/scrape_harness/status.py (drift-tested)
+# .claude/statusline.py is generated from src/scrape_harness/status.py (drift-tested). The plugin moved in
+# from kattakath/skills as-is (its own suite is checks.scrape-harness-cases), and its hooks/shellseg.py is
+# held byte-identical to kattakath/plugin-lib: this project's rules skip it.
+extend-exclude = [".claude/statusline.py", "plugins"]
 line-length = 110
 target-version = "py312"
 

@@ -9,9 +9,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "example_site"
-# The plugin lives in the ONE marketplace repo (plugins/scrape-harness), pinned as this flake's
-# marketplace input; the build and the dev shell export its store path. No fallback: a missing
-# plugin must fail every hook test, never silently test some other copy.
+# The plugin is this repo's plugins/scrape-harness; the build and the dev shell export it as
+# packages.plugin (this rev's store path). No fallback: a missing plugin must fail every hook test,
+# never silently test some other copy.
 PLUGIN = Path(os.environ.get("SCRAPE_HARNESS_PLUGIN") or "/nonexistent/SCRAPE_HARNESS_PLUGIN-unset")
 # The EXAMPLE consumer drives the generic tests end to end: its pipeline (the repo root's), its source and
 # its record schemas. A test that needs another pipeline passes it explicitly (loader arg / subprocess env).

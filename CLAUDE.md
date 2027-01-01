@@ -57,6 +57,11 @@ Generated files, each with a drift check that fails CI when stale:
   reusable consumer kit (apps, `leak-gate`, `public-gate`, `ship`, env-loading wrappers, the env
   catalogue). `templates/default` is what `nix flake init -t` gives a new consumer; template checks
   instantiate it.
+- **The Claude Code plugin** is `plugins/scrape-harness`, listed by `.claude-plugin/marketplace.json`
+  (marketplace `scrape-harness`; `packages.marketplace` is the same tree as one store path). The tests
+  and `packages.plugin` read it from this rev. `hooks/shellseg.py` is vendored from
+  `kattakath/plugin-lib` and never edited here (`checks.plugin-lib-parity`); its own suite is
+  `checks.scrape-harness-cases`. Bump the plugin's version with every change to it.
 
 ## Rules that bite
 

@@ -38,22 +38,6 @@
         "type": "github"
       }
     },
-    "kattakath-skills": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1798496540,
-        "narHash": "sha256-8X+3edEi0/G0jBKl7akeDDf+MpX7QAKnszvKHaYKCnA=",
-        "owner": "kattakath",
-        "repo": "skills",
-        "rev": "230a085828c7220f43cc1e6180b2f07b6f7e9f57",
-        "type": "github"
-      },
-      "original": {
-        "owner": "kattakath",
-        "repo": "skills",
-        "type": "github"
-      }
-    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1798263493,
@@ -67,6 +51,36 @@
         "owner": "NixOS",
         "ref": "nixpkgs-unstable",
         "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "plugin-lib": {
+      "inputs": {
+        "flake-parts": [
+          "plugin-lib",
+          "repo-kit",
+          "flake-parts"
+        ],
+        "nixpkgs": [
+          "plugin-lib",
+          "repo-kit",
+          "nixpkgs"
+        ],
+        "repo-kit": [
+          "repo-kit"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798761173,
+        "narHash": "sha256-cdJpieR886ugUDA9aKzQpTQ80XHB3Ms5ModiJQEmwRU=",
+        "owner": "kattakath",
+        "repo": "plugin-lib",
+        "rev": "aaaf75a2248a1866e44e5a41c8c3ce30950d0773",
+        "type": "github"
+      },
+      "original": {
+        "owner": "kattakath",
+        "repo": "plugin-lib",
         "type": "github"
       }
     },
@@ -97,11 +111,11 @@
           "repo-kit",
           "flake-parts"
         ],
-        "kattakath-skills": "kattakath-skills",
         "nixpkgs": [
           "repo-kit",
           "nixpkgs"
         ],
+        "plugin-lib": "plugin-lib",
         "repo-kit": "repo-kit",
         "treefmt-nix": [
           "repo-kit",
