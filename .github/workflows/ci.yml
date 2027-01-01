@@ -4,8 +4,10 @@ name: ci
 # `gate` always runs and asserts each job it needs ended EXACTLY as this event expects:
 # `success` where it should run, `skipped` where it should not. A skipped job reports
 # Success (GitHub docs), so a skippable job must never BE the required check.
-# This repo is owned by a personal account: GitHub offers it no merge queue, QUEUE_ENABLED
-# stays unset, and the heavy jobs run on every PR and every push to main.
+# The repo's `main` ruleset (now under the kattakath org) has a merge queue, and QUEUE_ENABLED
+# is true. A same-repo PR therefore skips the heavy jobs and runs them in its merge_group, once.
+# A fork PR, a merge_group and a push to main (the maintainer's direct landing, ci-land) run
+# them every time.
 #
 # Offline by construction: `nix flake check` builds the package, and pytest runs inside
 # that build, in the Nix sandbox (no network on Linux). The runner fetches only Nix inputs

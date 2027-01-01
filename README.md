@@ -1,7 +1,7 @@
 # scrape-harness
 
-[![ci](https://github.com/ismailkattakath/scrape-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/ismailkattakath/scrape-harness/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/github/license/ismailkattakath/scrape-harness)](LICENSE)
+[![ci](https://github.com/kattakath/scrape-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/kattakath/scrape-harness/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/kattakath/scrape-harness)](LICENSE)
 [![Nix flake](https://img.shields.io/badge/Nix-flake-5277C3.svg?logo=nixos&logoColor=white)](flake.nix)
 
 A site-agnostic harness for careful, approval-gated scraping pipelines
@@ -38,7 +38,7 @@ This repository's own `pipeline.toml` is the **example consumer**
 
 ```sh
 EXAMPLE_DATA="$(mktemp -d)" nix run . -- --help        # the example consumer's CLI (it needs a data root)
-nix flake init -t github:ismailkattakath/scrape-harness  # start your own consumer
+nix flake init -t github:kattakath/scrape-harness  # start your own consumer
 ```
 
 | Read | For |
@@ -74,7 +74,7 @@ holds its `hooks/shellseg.py` byte-identical to `kattakath/plugin-lib` at the lo
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Please read the
-[Code of Conduct](https://github.com/ismailkattakath/.github/blob/main/.github/CODE_OF_CONDUCT.md). Report security issues privately, as
+[Code of Conduct](https://github.com/kattakath/.github/blob/main/.github/CODE_OF_CONDUCT.md). Report security issues privately, as
 [SECURITY.md](SECURITY.md) describes.
 
 ## License

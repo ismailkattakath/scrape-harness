@@ -29,7 +29,7 @@ with `nix flake update scrape-harness`.
 **Do not open a public issue.**
 
 Use GitHub's private reporting:
-**[Report a vulnerability](https://github.com/ismailkattakath/scrape-harness/security/advisories/new)**
+**[Report a vulnerability](https://github.com/kattakath/scrape-harness/security/advisories/new)**
 
 Please include:
 

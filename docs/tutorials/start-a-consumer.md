@@ -4,7 +4,7 @@ A consumer is your own repository: it supplies the site-specific parts and takes
 safety checks and the tooling from this flake.
 
 ```sh
-nix flake init -t github:ismailkattakath/scrape-harness
+nix flake init -t github:kattakath/scrape-harness
 ```
 
 The template ([`templates/default`](../../templates/default)) is a flake that uses

@@ -12,6 +12,12 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Changed
 
+- The repo moved from `ismailkattakath` to the `kattakath` org (lego-flakes G1c), and the 11 live
+  links follow it: README badges and `nix flake init -t`, the issue templates, CONTRIBUTING,
+  SECURITY, the start-a-consumer tutorial and `templates/default/flake.nix`'s input. The two compare links
+  below are history and stay. The Code of Conduct links in README and CONTRIBUTING point to
+  `kattakath/.github`, the repo this one takes its community-health defaults from. `ci.yml`'s header now describes the repo `main` ruleset's merge queue
+  (`QUEUE_ENABLED` true), not a personal account without one.
 - `ci.yml` gains `promote-stable` and `lego-dispatch` (`kattakath/.github` v1.6.0, pinned by SHA
   babb91de) after `gate`, on a push to main only (lego-flakes Phase 2 T10 Step 2). `promote-stable`
   moves `stable` to the last green main, creating it on the first run. `lego-dispatch` then sends

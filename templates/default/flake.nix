@@ -13,7 +13,7 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     scrape-harness = {
-      url = "github:ismailkattakath/scrape-harness";
+      url = "github:kattakath/scrape-harness";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };

@@ -11,7 +11,7 @@ else (Python and its dependencies, the pinned Chromium, ruff, gitleaks) comes
 from the flake.
 
 ```sh
-git clone https://github.com/ismailkattakath/scrape-harness
+git clone https://github.com/kattakath/scrape-harness
 cd scrape-harness
 nix develop          # or `direnv allow` once
 git add -A           # flakes ignore untracked files: stage new files before any nix command
@@ -97,7 +97,7 @@ contributor tool. A merged pull request goes through the same CI.
 
 - **Bugs and features:** use the issue forms.
 - **Security problems:** report privately, as [SECURITY.md](SECURITY.md) says.
-- **Conduct:** this project follows the [Code of Conduct](https://github.com/ismailkattakath/.github/blob/main/.github/CODE_OF_CONDUCT.md).
+- **Conduct:** this project follows the [Code of Conduct](https://github.com/kattakath/.github/blob/main/.github/CODE_OF_CONDUCT.md).
 
 By contributing you agree that your contribution is licensed under the
 [MIT License](LICENSE).

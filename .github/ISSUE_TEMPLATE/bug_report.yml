@@ -11,7 +11,7 @@ body:
         refuse is a defect, and worth reporting.
 
         **Do not report security issues here.** Use
-        [private reporting](https://github.com/ismailkattakath/scrape-harness/security/advisories/new).
+        [private reporting](https://github.com/kattakath/scrape-harness/security/advisories/new).
 
         **Never paste data:** no crawled pages, records, real URLs or site names.
         Reproduce on the synthetic example or a test fixture.
