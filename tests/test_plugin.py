@@ -53,6 +53,15 @@ def test_the_plugin_is_this_repos_marketplace_entry_and_there_is_one_copy():
     assert not (ROOT / "plugin").exists()  # no second copy here
 
 
+def test_consumers_load_the_plugin_from_the_stable_channel():
+    """The rendered marketplace is this repo at `stable` (ci.yml's promote-stable), never a moving main."""
+    assert claude_settings.render()["extraKnownMarketplaces"] == {
+        "scrape-harness": {
+            "source": {"source": "github", "repo": "kattakath/scrape-harness", "ref": "stable"}
+        }
+    }
+
+
 def test_hook_commands_point_at_real_executables_and_agents():
     doc = json.loads((PLUGIN / "hooks" / "hooks.json").read_text())
     assert set(doc["hooks"]) == {"PreToolUse", "SessionStart", "SubagentStop", "TeammateIdle", "PreCompact"}

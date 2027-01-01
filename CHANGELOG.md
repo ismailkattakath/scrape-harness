@@ -12,6 +12,13 @@ Incremental sync, slice 1. The design is in [docs/sync.md](docs/sync.md).
 
 ### Changed
 
+- `ci.yml` gains `promote-stable` and `lego-dispatch` (`kattakath/.github` v1.6.0, pinned by SHA
+  babb91de) after `gate`, on a push to main only (lego-flakes Phase 2 T10 Step 2). `promote-stable`
+  moves `stable` to the last green main, creating it on the first run. `lego-dispatch` then sends
+  nix-config's lego-bump receiver the input name `scrape-harness`. The `gate`, `gitleaks` and
+  `nix-flake-check` pins move from v1.4.1 to v1.6.0; those three files are unchanged between the two tags.
+  The settings generator now renders the marketplace at ref `stable`, so a consumer never loads the
+  plugin from a red push (`test_consumers_load_the_plugin_from_the_stable_channel`).
 - The Claude Code plugin moves in from `kattakath/skills` (lego-flakes Phase 2 T10 Step 1, D8):
   `plugins/scrape-harness` at skills' freeze SHA c03b9ad (1.4.12 there, 1.4.13 here), with its vendored
   `hooks/shellseg.py`. Against the freeze copy, only the version, homepage/repository, the README

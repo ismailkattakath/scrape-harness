@@ -29,7 +29,8 @@
     "scrape-harness": {
       "source": {
         "source": "github",
-        "repo": "kattakath/scrape-harness"
+        "repo": "kattakath/scrape-harness",
+        "ref": "stable"
       }
     }
   },

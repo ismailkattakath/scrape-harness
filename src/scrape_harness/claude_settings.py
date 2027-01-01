@@ -28,7 +28,10 @@ DATA_EXT = (".jsonl", ".ndjson", ".csv", ".tsv", ".parquet", ".sqlite", ".db")
 # so it is written once (a test holds it equal to .claude-plugin/marketplace.json's `name`).
 MARKETPLACE_REPO = "kattakath/scrape-harness"
 MARKETPLACE_NAME = MARKETPLACE_REPO.split("/")[1]
-MARKETPLACE = {"source": {"source": "github", "repo": MARKETPLACE_REPO}}
+# `stable`, the last green main (ci.yml's promote-stable moves it): a consumer's session never loads a
+# plugin from a red push, the same channel the fleet's own marketplaces auto-update on.
+MARKETPLACE_REF = "stable"
+MARKETPLACE = {"source": {"source": "github", "repo": MARKETPLACE_REPO, "ref": MARKETPLACE_REF}}
 PLUGIN = f"scrape-harness@{MARKETPLACE_NAME}"
 STATUSLINE = Path(".claude") / "statusline.py"
 STATUSLINE_COMMAND = 'python3 "${CLAUDE_PROJECT_DIR:-.}/.claude/statusline.py"'

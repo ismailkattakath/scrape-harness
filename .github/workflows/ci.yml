@@ -9,8 +9,10 @@ name: ci
 #
 # Offline by construction: `nix flake check` builds the package, and pytest runs inside
 # that build, in the Nix sandbox (no network on Linux). The runner fetches only Nix inputs
-# and binary-cache paths. ONE job holds a secret: `cachix-push`, on pushes to main only
-# (the maintainer's own commits, never PR code), writes the build closure to Cachix.
+# and binary-cache paths. Secrets reach only jobs gated on a push to main (the maintainer's
+# own commits, never PR code): `cachix-push` writes the build closure to Cachix, and
+# `promote-stable` and `lego-dispatch` (the fleet CI App's key) move `stable` and ring
+# nix-config's lego-bump receiver.
 
 on:
   push:
@@ -43,7 +45,7 @@ jobs:
       - uses: ismailkattakath/repo-kit/actions/no-ai-trailer@fd47d3925f5d3d8bfd0d8291c369d5cb7c9addc7 # 2026-12-04
       # `expect` holds a deliberate SECOND copy of the heavy jobs' `if:`. If they drift, gate goes red.
       - if: ${{ !cancelled() }}
-        uses: kattakath/.github/actions/gate@26933d0dd150e639b0919e26a40e43dd12092fa7 # v1.4.1
+        uses: kattakath/.github/actions/gate@babb91de1264dbeb47906db67f8fc7879632645c # v1.6.0
         with:
           needs: ${{ toJSON(needs) }}
           expect: >-
@@ -54,7 +56,7 @@ jobs:
   gitleaks:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true'
     # The ONE shared reusable (kattakath/.github gitleaks.yml).
-    uses: kattakath/.github/.github/workflows/gitleaks.yml@26933d0dd150e639b0919e26a40e43dd12092fa7 # v1.4.1
+    uses: kattakath/.github/.github/workflows/gitleaks.yml@babb91de1264dbeb47906db67f8fc7879632645c # v1.6.0
 
   flake-check:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true'
@@ -63,7 +65,7 @@ jobs:
     # builds and tests. all-systems-eval first evaluates every output on every declared
     # system, built nowhere (the darwin target included); then each leg builds its own
     # system's checks, the repo-kit drift checks (files:<path>) included.
-    uses: kattakath/.github/.github/workflows/nix-flake-check.yml@26933d0dd150e639b0919e26a40e43dd12092fa7 # v1.4.1
+    uses: kattakath/.github/.github/workflows/nix-flake-check.yml@babb91de1264dbeb47906db67f8fc7879632645c # v1.6.0
     with:
       all-systems-eval: true
       timeout-minutes: 60
@@ -92,3 +94,28 @@ jobs:
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - name: realise the dev shell's closure (cachix-action pushes it in its post step)
         run: nix develop --command true
+
+  # `stable` is the last green main: nix-config pins github:kattakath/scrape-harness/stable, and a
+  # consumer's generated settings name the marketplace at ref `stable`. Not in gate.needs: both jobs
+  # run after gate. `!cancelled()` plus an explicit result, not the implicit success() (the
+  # reusable's header).
+  promote-stable:
+    if: ${{ !cancelled() && needs.gate.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: [gate]
+    uses: kattakath/.github/.github/workflows/promote-stable.yml@babb91de1264dbeb47906db67f8fc7879632645c # v1.6.0
+    with:
+      client-id: ${{ vars.CI_BOT_CLIENT_ID }}
+    secrets:
+      app-private-key: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
+
+  # Rings nix-config's lego-bump receiver once `stable` has moved, so the bump locks the new
+  # stable, never the old one.
+  lego-dispatch:
+    if: ${{ !cancelled() && needs.promote-stable.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: [gate, promote-stable]
+    uses: kattakath/.github/.github/workflows/lego-dispatch.yml@babb91de1264dbeb47906db67f8fc7879632645c # v1.6.0
+    with:
+      client-id: ${{ vars.CI_BOT_CLIENT_ID }}
+      input-name: scrape-harness
+    secrets:
+      app-private-key: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
