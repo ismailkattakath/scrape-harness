@@ -44,7 +44,7 @@ jobs:
     steps:
       # Fails when a commit in this event's range carries AI attribution (repo-kit's
       # no-ai-trailer). Here, not in a local hook: squash merges skip every local hook.
-      - uses: ismailkattakath/repo-kit/actions/no-ai-trailer@c8cb4017cec35dcb4fd65fa7afb34d36e27e709a # 2026-12-04
+      - uses: ismailkattakath/repo-kit/actions/no-ai-trailer@79c11437b243d4474f8a8774472945394443faad # 2026-12-04
       # `expect` holds a deliberate SECOND copy of the heavy jobs' `if:`. If they drift, gate goes red.
       - if: ${{ !cancelled() }}
         uses: kattakath/.github/actions/gate@babb91de1264dbeb47906db67f8fc7879632645c # v1.6.0
