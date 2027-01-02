@@ -44,10 +44,10 @@ jobs:
     steps:
       # Fails when a commit in this event's range carries AI attribution (repo-kit's
       # no-ai-trailer). Here, not in a local hook: squash merges skip every local hook.
-      - uses: ismailkattakath/repo-kit/actions/no-ai-trailer@4c9e382a6a5cd5fc442ff33b6ea78ad5c10069ca # 2026-12-04
+      - uses: ismailkattakath/repo-kit/actions/no-ai-trailer@47eed79891f1a552476a45ee734b42e499206cb1 # 2026-12-04
       # `expect` holds a deliberate SECOND copy of the heavy jobs' `if:`. If they drift, gate goes red.
       - if: ${{ !cancelled() }}
-        uses: kattakath/.github/actions/gate@838bb413555068e6a2bd0c7156b5c73eaa3927b9 # v1.8.1
+        uses: kattakath/.github/actions/gate@2acf5c6431bff30f49136559c3dc4c6e8e078efa # v1.9.0
         with:
           needs: ${{ toJSON(needs) }}
           expect: >-
@@ -58,7 +58,7 @@ jobs:
   gitleaks:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true'
     # The ONE shared reusable (kattakath/.github gitleaks.yml).
-    uses: kattakath/.github/.github/workflows/gitleaks.yml@838bb413555068e6a2bd0c7156b5c73eaa3927b9 # v1.8.1
+    uses: kattakath/.github/.github/workflows/gitleaks.yml@2acf5c6431bff30f49136559c3dc4c6e8e078efa # v1.9.0
 
   flake-check:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true'
@@ -67,7 +67,7 @@ jobs:
     # builds and tests. all-systems-eval first evaluates every output on every declared
     # system, built nowhere (the darwin target included); then each leg builds its own
     # system's checks, the repo-kit drift checks (files:<path>) included.
-    uses: kattakath/.github/.github/workflows/nix-flake-check.yml@838bb413555068e6a2bd0c7156b5c73eaa3927b9 # v1.8.1
+    uses: kattakath/.github/.github/workflows/nix-flake-check.yml@2acf5c6431bff30f49136559c3dc4c6e8e078efa # v1.9.0
     with:
       all-systems-eval: true
       timeout-minutes: 60
@@ -104,7 +104,7 @@ jobs:
   promote-stable:
     if: ${{ !cancelled() && needs.gate.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     needs: [gate]
-    uses: kattakath/.github/.github/workflows/promote-stable.yml@838bb413555068e6a2bd0c7156b5c73eaa3927b9 # v1.8.1
+    uses: kattakath/.github/.github/workflows/promote-stable.yml@2acf5c6431bff30f49136559c3dc4c6e8e078efa # v1.9.0
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
     secrets:
@@ -115,7 +115,7 @@ jobs:
   lego-dispatch:
     if: ${{ !cancelled() && needs.promote-stable.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     needs: [gate, promote-stable]
-    uses: kattakath/.github/.github/workflows/lego-dispatch.yml@838bb413555068e6a2bd0c7156b5c73eaa3927b9 # v1.8.1
+    uses: kattakath/.github/.github/workflows/lego-dispatch.yml@2acf5c6431bff30f49136559c3dc4c6e8e078efa # v1.9.0
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
       input-name: scrape-harness
